@@ -1,0 +1,34 @@
+# Rust build outputs & packaging artifacts
+/target/
+/dist/
+/packaging/macos/AppIcon.iconset/
+
+# Local reference installers and test screenshots
+/*.exe
+/shots/
+/checks/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Craft Anything workspace records
+/craft.json
+/ghidra-stopped
+/ghidra-stop.lock
+/feed.json
+/questions.json
+/usage.json
+/usage.unreadable.json
+/build-activity.log
+/build-activity.old.log
+/assets.json
+/transcript.json
+/extract-transcript.json
+/agent-session.jsonl
+/inbox/
+/capture/
+/reference/
+/attachments/
+/investigation.cany/
+/pinned/
