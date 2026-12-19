@@ -1,3 +1,6 @@
+// Release builds on Windows are GUI-subsystem apps, so no console window opens alongside the viewer.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
 mod config;
 mod effects;
