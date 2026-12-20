@@ -1,161 +1,173 @@
-// Release builds on Windows are GUI-subsystem apps, so no console window opens alongside the viewer.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
 mod config;
-mod effects;
-mod image_ops;
-mod keymap;
-mod macro_script;
-mod metadata;
-mod platform;
 mod ui;
 
-use app::OnePhotoViewerApp;
-use config::{AppConfig, BorderStyle};
+use gpui::{
+    point, prelude::*, px, size, App, Bounds, TitlebarOptions, Window, WindowBounds,
+    WindowDecorations, WindowOptions,
+};
 use std::path::PathBuf;
 
-fn main() -> eframe::Result<()> {
-    let mut args = std::env::args().skip(1);
-    let mut screenshot_path: Option<PathBuf> = None;
-    let mut initial_input: Option<PathBuf> = None;
-    let mut reset_cfg = false;
-
-    while let Some(arg) = args.next() {
-        if arg == "--screenshot" {
-            if let Some(p) = args.next() {
-                screenshot_path = Some(PathBuf::from(p));
-            }
-        } else if arg == "--reset-config" {
-            reset_cfg = true;
-        } else if initial_input.is_none() && !arg.starts_with('-') {
-            initial_input = Some(PathBuf::from(arg));
-        }
-    }
-
-    let config = if reset_cfg {
-        let c = AppConfig::default();
-        c.save();
-        c
-    } else {
-        AppConfig::load()
-    };
-
-    let init_size = if config.remember_size {
-        [
-            config.window_size[0].max(300.0),
-            config.window_size[1].max(300.0),
-        ]
-    } else {
-        [1280.0, 720.0]
-    };
-
-    let start_native_fs = config.remember_fullscreen
-        && config.was_fullscreen
-        && !config.always_on_top
-        && config.background != config::BackgroundMode::Transparent
-        && config.overlay_opacity >= 0.99;
-
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Picasa Rebirth")
-        .with_inner_size(init_size)
-        .with_min_inner_size([120.0, 120.0])
-        .with_transparent(true)
-        .with_decorations(config.border_style == BorderStyle::SystemDefault && !start_native_fs)
-        .with_window_level(if config.always_on_top {
-            egui::WindowLevel::AlwaysOnTop
-        } else {
-            egui::WindowLevel::Normal
-        })
-        .with_fullscreen(start_native_fs);
-
-    if config.remember_position {
-        if let Some([x, y]) = config.window_pos {
-            viewport = viewport.with_position([x, y]);
-        }
-    }
-
-    let is_screenshot = screenshot_path.is_some();
-    if is_screenshot {
-        viewport = viewport.with_active(false);
-        #[cfg(target_os = "windows")]
-        {
-            viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);
-        }
-    }
-
-    let mut native_options = eframe::NativeOptions {
-        viewport,
-        ..Default::default()
-    };
-
-    let start_accessory = config.always_on_top && !start_native_fs && !is_screenshot;
-    #[cfg(target_os = "macos")]
-    {
-        if is_screenshot || start_accessory {
-            native_options.event_loop_builder = Some(Box::new(move |builder| {
-                use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
-                if is_screenshot {
-                    builder.with_activate_ignoring_other_apps(false);
-                }
-                if start_accessory {
-                    builder.with_activation_policy(ActivationPolicy::Accessory);
-                }
-            }));
-        }
-    }
-
-    eframe::run_native(
-        "Picasa Rebirth",
-        native_options,
-        Box::new(move |cc| {
-            install_system_ui_fonts(&cc.egui_ctx);
-            Ok(Box::new(OnePhotoViewerApp::new(
-                config,
-                initial_input,
-                screenshot_path,
-            )))
-        }),
-    )
+#[derive(Default)]
+struct Options {
+    screenshot: Option<PathBuf>,
+    input: Option<PathBuf>,
+    reset: bool,
 }
 
-fn install_system_ui_fonts(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    let prop_candidates: &[&str] = &[
-        "/System/Library/Fonts/SFNS.ttf",
-        "/System/Library/Fonts/SFCompact.ttf",
-        "/System/Library/Fonts/HelveticaNeue.ttc",
-        "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "C:\\Windows\\Fonts\\segoeui.ttf",
-    ];
-    for p in prop_candidates {
-        if let Ok(bytes) = std::fs::read(p) {
-            fonts
-                .font_data
-                .insert("tvos_ui".to_owned(), egui::FontData::from_owned(bytes).into());
-            if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
-                fam.insert(0, "tvos_ui".to_owned());
+impl Options {
+    fn parse(mut args: impl Iterator<Item = std::ffi::OsString>) -> anyhow::Result<Self> {
+        let mut options = Self::default();
+        while let Some(arg) = args.next() {
+            if arg == "--screenshot" {
+                options.screenshot = Some(
+                    args.next()
+                        .ok_or_else(|| anyhow::anyhow!("Missing screenshot path"))?
+                        .into(),
+                );
+            } else if arg == "--reset-config" {
+                options.reset = true;
+            } else if options.input.is_none() && !arg.to_string_lossy().starts_with('-') {
+                options.input = Some(arg.into());
             }
-            break;
+        }
+        Ok(options)
+    }
+}
+
+#[cfg(windows)]
+fn send_to_bottom(window: &Window) -> anyhow::Result<()> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::{
+        Foundation::HWND,
+        UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        },
+    };
+    if let RawWindowHandle::Win32(handle) = HasWindowHandle::window_handle(window)
+        .map_err(|e| anyhow::anyhow!("{e}"))?
+        .as_raw()
+    {
+        // Borrowed only while the GPUI window exists. Never move or focus the capture window.
+        unsafe {
+            SetWindowPos(
+                HWND(handle.hwnd.get() as _),
+                Some(HWND_BOTTOM),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            )?;
         }
     }
-    let mono_candidates: &[&str] = &[
-        "/System/Library/Fonts/SFNSMono.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-        "C:\\Windows\\Fonts\\consola.ttf",
-    ];
-    for p in mono_candidates {
-        if let Ok(bytes) = std::fs::read(p) {
-            fonts
-                .font_data
-                .insert("tvos_mono".to_owned(), egui::FontData::from_owned(bytes).into());
-            if let Some(fam) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
-                fam.insert(0, "tvos_mono".to_owned());
+    Ok(())
+}
+
+fn capture(window: &mut Window, path: PathBuf, frames: u8) {
+    window.on_next_frame(move |window, cx| {
+        if frames > 1 {
+            capture(window, path, frames - 1);
+        } else {
+            if let Err(err) = window
+                .render_to_image()
+                .and_then(|image| Ok(image.save_with_format(&path, image::ImageFormat::Png)?))
+            {
+                eprintln!("Could not save {}: {err}", path.display());
+                std::process::exit(1);
             }
-            break;
+            cx.quit();
         }
+    });
+    window.refresh();
+}
+
+fn main() -> anyhow::Result<()> {
+    let options = Options::parse(std::env::args_os().skip(1))?;
+    let config = if options.reset {
+        let cfg = config::AppConfig::default();
+        cfg.save();
+        cfg
+    } else {
+        config::AppConfig::load()
+    };
+    let capture_mode = options.screenshot.is_some();
+    gpui_platform::application()
+        .with_assets(ui::Assets)
+        .run(move |cx: &mut App| {
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit()
+                }
+            })
+            .detach();
+            let [w, h] = if config.remember_size {
+                config.window_size.map(|v| v.max(300.))
+            } else {
+                [1280., 720.]
+            };
+            let mut bounds = Bounds::centered(None, size(px(w), px(h)), cx);
+            if config.remember_position {
+                if let Some([x, y]) = config.window_pos {
+                    bounds.origin = point(px(x), px(y));
+                }
+            }
+            cx.bind_keys(app::bindings());
+            let opening = cx.open_window(
+                WindowOptions {
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("Picasa Rebirth".into()),
+                        appears_transparent: true,
+                        traffic_light_position: Some(point(px(16.), px(20.))),
+                    }),
+                    focus: !capture_mode,
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    window_min_size: Some(size(px(120.), px(120.))),
+                    window_decorations: Some(WindowDecorations::Client),
+                    ..Default::default()
+                },
+                move |window, cx| {
+                    if let Some(path) = options.screenshot {
+                        #[cfg(windows)]
+                        if let Err(e) = send_to_bottom(window) {
+                            eprintln!("{e}");
+                            std::process::exit(1);
+                        }
+                        capture(window, path, 115);
+                    }
+                    cx.new(|cx| app::Photos::new(config, options.input, window, cx))
+                },
+            );
+            cx.spawn(async move |_| {
+                if let Err(e) = opening.await {
+                    eprintln!("Window failed: {e}");
+                    std::process::exit(1);
+                }
+            })
+            .detach();
+            if !capture_mode {
+                cx.activate(true);
+            }
+        });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn arguments_are_independent() {
+        let opts = Options::parse(
+            ["--reset-config", "a b.jpg", "--screenshot", "result.png"]
+                .into_iter()
+                .map(Into::into),
+        )
+        .unwrap();
+        assert!(opts.reset);
+        assert_eq!(opts.input, Some("a b.jpg".into()));
+        assert_eq!(opts.screenshot, Some("result.png".into()));
+        assert!(Options::parse(["--screenshot"].into_iter().map(Into::into)).is_err());
     }
-    ctx.set_fonts(fonts);
 }

@@ -236,9 +236,9 @@ impl Default for AppConfig {
             border_width: 2.0,
             bar_opacity: 0.82,
             corner_radius: 8,
-            dark_mode: true,
-            dark_menu: true,
-            border_color: [0x3e, 0x3e, 0x46, 0xff], // #FF3E3E46 crisp macOS frame border
+            dark_mode: false,
+            dark_menu: false,
+            border_color: [0xc8, 0xc8, 0xd0, 0xff],
             background: BackgroundMode::Black,
             remember_bg: true,
             remember_position: false,
@@ -296,6 +296,9 @@ impl Default for AppConfig {
 
 impl AppConfig {
     pub fn config_dir() -> PathBuf {
+        if let Some(dir) = std::env::var_os("PICASA_REBIRTH_CONFIG_DIR") {
+            return PathBuf::from(dir);
+        }
         if let Some(proj) = ProjectDirs::from("com", "PicasaRebirth", "Picasa Rebirth") {
             proj.config_dir().to_path_buf()
         } else {
@@ -304,6 +307,9 @@ impl AppConfig {
     }
 
     pub fn legacy_config_path() -> Option<PathBuf> {
+        if std::env::var_os("PICASA_REBIRTH_CONFIG_DIR").is_some() {
+            return None;
+        }
         ProjectDirs::from("com", "OnePhotoViewer", "One Photo Viewer")
             .map(|p| p.config_dir().join("opv.config.json"))
     }

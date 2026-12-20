@@ -15,13 +15,13 @@ Line numbers are for the files as read at the start of the rebuild. Note `app.rs
 
 ## 1. Command line, startup, process model
 
-- [ ] CLI `--screenshot <file.png>`: render ~115 frames without taking focus, request a viewport screenshot, save PNG, close window. Disables slide/zoom animations, preloading, topmost sync, click-through. `main.rs:25-28`, `main.rs:78-85`, `ui.rs:341-379` (`screenshot_frames >= 115`, `ui.rs:374`) `[EGUI]`
-  - [ ] Screenshot mode: window created inactive (`with_active(false)`), Windows level `AlwaysOnBottom` `main.rs:79-85`
+- [x] CLI `--screenshot <file.png>`: render ~115 frames without taking focus, request a viewport screenshot, save PNG, close window. Disables slide/zoom animations, preloading, topmost sync, click-through. `main.rs:25-28`, `main.rs:78-85`, `ui.rs:341-379` (`screenshot_frames >= 115`, `ui.rs:374`) `[EGUI]`
+  - [x] Screenshot mode: window created inactive (`with_active(false)`), Windows level `AlwaysOnBottom` `main.rs:79-85`
   - [ ] macOS screenshot: event loop `with_activate_ignoring_other_apps(false)` `main.rs:95-100`
-- [ ] CLI `--reset-config`: write default config and use it `main.rs:29-30`, `main.rs:36-39` `[AGNOSTIC]`
+- [x] CLI `--reset-config`: write default config and use it `main.rs:29-30`, `main.rs:36-39` `[AGNOSTIC]`
 - [ ] CLI positional `<path>` (first non-dash arg): open image or folder at startup `main.rs:31-33`, `app.rs:397-399` `[AGNOSTIC]`
-- [ ] Windows release build is GUI subsystem (no console) `main.rs:2`
-- [ ] Initial window size: saved size (min 300x300) when `remember_size`, else 1280x720 `main.rs:44-51` `[AGNOSTIC]`
+- [x] Windows release build is GUI subsystem (no console) `main.rs:2`
+- [x] Initial window size: saved size (min 300x300) when `remember_size`, else 1280x720 `main.rs:44-51` `[AGNOSTIC]`
 - [ ] Min inner size 120x120 (relaxed for narrow overlays) `main.rs:62`
 - [ ] Window transparent always on (`with_transparent(true)`) `main.rs:63`
 - [ ] Decorations only when border style is `SystemDefault` and not starting native fullscreen `main.rs:64`
@@ -30,7 +30,7 @@ Line numbers are for the files as read at the start of the rebuild. Note `app.rs
 - [ ] Start native fullscreen only if `remember_fullscreen && was_fullscreen && !always_on_top && background != Transparent && overlay_opacity >= 0.99` `main.rs:53-57`
 - [ ] macOS: start with `ActivationPolicy::Accessory` when always-on-top and not fullscreen/screenshot `main.rs:92-105`
 - [ ] System UI font loading: first existing of SFNS/SFCompact/HelveticaNeue (macOS), Ubuntu-R/DejaVuSans/LiberationSans (Linux), segoeui (Windows) as proportional; SFNSMono/DejaVuSansMono/consola as monospace `main.rs:122-161` `[EGUI]` (font-path list is reusable data)
-- [ ] Window title "Picasa Rebirth" `main.rs:60`
+- [x] Window title "Picasa Rebirth" `main.rs:60`
 - [ ] Drag-and-drop of files/folders onto window: 1 path -> `open_path`, many -> `open_multiple` `ui.rs:381-397` `[MIXED]`
 - [ ] On exit: clear macOS topmost state `ui.rs:290-292`
 
