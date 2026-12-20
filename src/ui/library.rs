@@ -21,6 +21,9 @@ pub(super) fn icon(name: &'static str, edge: f32, color: Rgba) -> impl IntoEleme
         .text_color(color)
 }
 fn button(id: &'static str, t: Theme) -> Stateful<Div> {
+    button_hover(id, t.hover)
+}
+fn button_hover(id: &'static str, hover: Rgba) -> Stateful<Div> {
     row()
         .id(id)
         .justify_center()
@@ -30,7 +33,7 @@ fn button(id: &'static str, t: Theme) -> Stateful<Div> {
         .flex_none()
         .px(px(10.))
         .gap(px(7.))
-        .hover(move |s| s.bg(t.hover))
+        .hover(move |s| s.bg(hover))
 }
 
 pub(super) fn caption(name: &'static str, area: WindowControlArea, t: Theme) -> impl IntoElement {
@@ -143,11 +146,10 @@ impl Photos {
                     "Drop an image or folder here".into()
                 }
             });
-        let open = button("open", t)
+        let open = button_hover("open", Theme::accent_hover())
             .px(px(14.))
             .bg(Theme::accent())
             .text_color(Theme::on_accent())
-            .hover(|s| s.bg(Theme::accent_hover()))
             .child(icon("image", 16., Theme::on_accent()))
             .child("Open Image")
             .on_click(cx.listener(|s, _, _, cx| s.choose(false, cx)));
