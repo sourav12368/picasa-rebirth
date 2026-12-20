@@ -144,11 +144,11 @@ leave fullscreen (otherwise minimize), in order. Use Library to return to grid.
 
 Slide the always-dark panel in over 280 ms. Refit within the remaining canvas,
 including pill and strip alignment. Keep the header below any overlapping
-system caption buttons. Use full labels Basic Fixes, Tuning, Effects. At panel
+system caption buttons. Start at y32 on Windows or y0 when clear. Use full labels Basic Fixes, Tuning, Effects. At panel
 widths below 300 remove icons first. Body padding is 16, tile gap 8, section
 gap 20. Two columns at 320 give 140 px tiles. Clamp panel width to 288–400.
 Below 640 window width use a scrolling sheet with a collapsible preview.
-Scroll only the body between fixed tabs and footer. Keep Apply reachable.
+Scroll only the body between fixed tabs and footer. Keep Apply primary and Done secondary while previewing.
 
 - Basic Fixes expands one inline tool. Crop provides quick ratios and all 18
   presets via More. Enter applies. Keep Copy, Delete, Inpaint and Clear by
@@ -158,9 +158,9 @@ Scroll only the body between fixed tabs and footer. Keep Apply reachable.
 - Tuning uses 52 px rows, 36 px value columns and bipolar sliders. Keep
   legacy colour controls, correction and noise removal reachable alongside
   the named adjustments. Preview against the unmodified input, coalesce
-  changes over 16 ms and commit once on release. Alt-click or double-click
+  changes over 16 ms and commit once on release. Alt-click, double-click or focused slider key 0
   centres a control. Ctrl+Q resets colour and Ctrl+W restores it.
-- Effects uses 140 x 104 previews with captions and None first. Show Amount
+- Effects uses previews sized to half the panel width minus 20 px, scaled from 140 x 104 at 320 px, with captions and None first. Show Amount
   for the selected effect. Render from the current working image. Discard
   stale previews after selection or photo changes.
 - Cancel discards the pending preview. Undo/Redo act on committed changes.
@@ -226,7 +226,7 @@ points within 10–100%. Below 99% force transparent background. Apply alpha
 once, to the window on macOS and to image content elsewhere. Keep F3 window
 move/zoom, Shift inversion, F11 overlay bounds, F12 border styles and the
 existing fullscreen exclusions. Preserve custom border width and rounding.
-At 120 x 120 collapse controls into More, keeping the return hint readable.
+Below 180 px keep only Close in the Windows caption zone and move Minimize and Maximize into More. Disable unavailable Wayland operations with an explanation. At 120 x 120 collapse controls into More, keeping the return hint readable.
 
 Pass closes menus and forces topmost. Verify an independent way back before
 passing pointer input through. Show the return chord before enabling it.
@@ -246,12 +246,12 @@ alone. Screenshot mode must never arm this behaviour.
 | Library          |                                        |
 | > All photos   0 |      +--------- 470 x 196 --------+    |
 |   Starred      0 |      | [mark] Picasa Rebirth      |    |
-|                  |      |      COMMUNITY EDITION     |    |
+|                  |      |      Community edition     |    |
 |                  |      | Drop an image or folder    |    |
 |                  |      | [Open Image] [Add Folder]  |    |
 |                  |      | Shortcuts   Notes   Ghost  |    |
 |                  |      +----------------------------+    |
-| [+ Add Folder]   | ( Drop photos here to hold a selection ) 44
+|                  | ( Drop photos here to hold a selection ) 44
 +------------------+----------------------------------------+
 ~~~
 

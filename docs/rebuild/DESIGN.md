@@ -83,7 +83,7 @@ Material Blue 700 anchors the interface. The brighter draft 2 cyan and blue rema
 | `destructive` | `#D32F2F` | Red 700; 4.8:1 on `#FAFAFA` |
 | `destructive_hover` / tint | `#C62828` / `#D32F2F1F` | Red 800 / Red 700 @ 12% |
 | `star` fill | `#FFB300` with 1 px stroke `#B45309` | Amber 600 with a darker edge for contrast |
-| `star_empty` stroke | `#9E9E9E` | Grey 500 |
+| `star_empty` stroke | `#757575` | Grey 600 |
 | `success` | `#388E3C` | Green 700 |
 | `warning` | `#F57C00` | Orange 700 |
 | `scrim` (sheet backdrop) | `#00000052` | 32% |
@@ -121,7 +121,7 @@ Material Blue 700 anchors the interface. The brighter draft 2 cyan and blue rema
 | `destructive` | `#EF5350` | Red 400; 4.6:1 on `#212121` |
 | `destructive_tint` | `#EF53501F` | |
 | `star` | `#FFC107` (no stroke needed) | Amber 500; 10:1 |
-| `star_empty` | `#757575` | Grey 600 |
+| `star_empty` | `#9E9E9E` | Grey 500 |
 | `success` | `#81C784` | Green 300 |
 | `warning` | `#FFB74D` | Orange 300 |
 | `scrim` | `#00000080` | 50% |
@@ -132,7 +132,7 @@ Use the **dark** token set regardless of theme, with these overrides:
 - `glass_dark_tint` `#1C1C1E` (alpha per section 3), `glass_border` `#FFFFFF24` (1 px inner),
   `glass_highlight` `#FFFFFF14` (1 px top edge).
 - `on_glass` `#FFFFFF` (icons/labels), `on_glass_secondary` `#FFFFFFB3` (70%), `on_glass_disabled` `#FFFFFF59`.
-- Viewer accent uses the dark `accent` `#64B5F6`.
+- Use `#64B5F6` for viewer icons and white for text on glass. Add a 1 px black halo and white inner line to photo focus rings.
 - Toast = Material snackbar: `#323232` @ 94% (`#323232F0`), text `#FFFFFF` (12.8:1), action text Blue 200 `#90CAF9` (7.3:1).
 
 ### 2.5 Logo-harmony label colours (colour labels / tags only)
@@ -148,6 +148,8 @@ Never for text, buttons or backgrounds.
 | Amber | `#FFB21F` |
 
 ### 2.6 Rust token skeleton (put in `src/ui/theme.rs`)
+
+Extend this subset with each token from §§2.2–2.4 as its first consumer lands. Include all control states and glass tokens in the theme module. Use light accent for accent_fill and dark destructive hover `#FF8A80`.
 
 ```rust
 pub struct Theme {
@@ -210,7 +212,7 @@ Keep caption controls on a painted surface even when the title bar is transparen
 | Surface | macOS (`Blurred`) | Windows 11 22H2+ (`MicaBackdrop`) | Windows 10 / 11 older (`Blurred` = acrylic) | Linux (KDE Wayland/X11 `Blurred`) | Linux GNOME/other (`Opaque`) |
 |---|---|---|---|---|---|
 | Sidebar light | `#EEEEEE` @ 72% (`#EEEEEEB8`) | `#F3F3F3` @ 50% (`#F3F3F380`) | `#F3F3F3` @ 80% (`#F3F3F3CC`) | as macOS | solid `#EEEEEE` |
-| Sidebar dark | `#1A1A1A` @ 72% (`#1A1A1AB8`) | `#202020` @ 55% (`#2020208C`) | `#202020` @ 78% (`#202020C7`) | as macOS | solid `#1F1F1F` |
+| Sidebar dark | `#1A1A1A` @ 72% (`#1A1A1AB8`) | `#202020` @ 55% (`#2020208C`) | `#202020` @ 78% (`#202020C7`) | as macOS | solid `#1A1A1A` |
 | Toolbar light | `#FAFAFA` @ 88% (`#FAFAFAE0`) | same | same | same | solid `#FAFAFA` |
 | Toolbar dark | `#212121` @ 88% (`#212121E0`) | same | same | same | solid `#212121` |
 | Content | 100% opaque | 100% | 100% | 100% | 100% |
@@ -227,8 +229,7 @@ Rules:
   Linux default = `Opaque` unless the compositor is KDE (detect `XDG_CURRENT_DESKTOP`) or the user enables it.
 - Toolbar bottom hairline (`separator`) appears only when content is scrolled (scroll-edge behaviour);
   sidebar right edge always has a 1 px `separator`.
-- Optional polish (phase 2, only if cheap): for the viewer pill, paint a 24x24-px downscaled, box-blurred
-  copy of the current photo as a texture clipped to the pill under the 78% tint ("fake backdrop blur").
+- Use tint only for the pill. Do not sample the photo for a simulated material.
 - Specular edge: all floating glass (pill, tray, toast) gets 1 px inner border `glass_border`/`separator`
   and a 1 px top highlight; no coloured glow.
 
@@ -257,12 +258,12 @@ Segoe/Ubuntu have a smaller x-height than SF at the same size. Values: size / li
 | Large title | 26 / 32 | 28 / 36 | 400 (emphasised 700) | Welcome/empty-state title only |
 | Title | 22 / 26 | 22 / 28 | 600 | Sheet titles, settings pane titles |
 | Title 3 | 15 / 20 | 16 / 22 | 600 | Folder sticky header name |
-| Headline | 13 / 16 | 14 / 20 | 600 | Sidebar section headers, toolbar title, panel titles |
+| Headline | 13 / 16 | 14 / 20 | 600 | Toolbar title, panel titles |
 | Body | 13 / 16 | 14 / 20 | 400 | Sidebar rows, menu items, buttons, fields |
 | Callout | 12 / 15 | 13 / 18 | 400 | Slider labels, segmented labels, tooltips |
 | Subhead | 11 / 14 | 12 / 16 | 400 | Counts, dates, secondary lines |
-| Footnote | 10 / 13 | 11 / 14 | 400 | Cell chips, key-caps, value read-outs |
-| Caption | 10 / 13 | 11 / 14 | 500 | Badges (count on tray), micro labels (min size anywhere) |
+| Footnote | 11 / 14 | 11 / 14 | 400 | Cell chips, key-caps, value read-outs |
+| Caption | 11 / 14 | 11 / 14 | 500 | Badges (count on tray), micro labels (min size anywhere) |
 
 Rules: sentence case everywhere ("Basic fixes" is allowed to follow Picasa's "Basic Fixes" in tab labels
 only); no all-caps; secondary lines use `label_secondary`; truncate with ellipsis in the middle for
@@ -272,6 +273,8 @@ control heights by 0.9 / 1.0 / 1.15 / 1.3.
 ---
 
 ## 5. Spacing, shape, elevation, chrome metrics
+
+Reserve 64 px for the position counter, 44 for zoom, 48 for folder counts and 112 for crop dimensions. Expand for longer localized or scaled values.
 
 ### 5.1 Spacing (4/8 grid)
 `2, 4, 8, 12, 16, 20, 24, 32, 48`. Defaults: window content margin 16; between grouped controls 8;
@@ -319,7 +322,7 @@ sidebar row, menu row hit = full row/cell. Never below 24 x 24.
   Phosphor `minus`, `square`, `copy-simple`, `x` at 10 px regular); hover `hover_fill`; close hover bg
   `#C42B1C` with white glyph (5.7:1). Mark with `window_control_area(WindowControlArea::{Min,Max,Close})`
   so Snap Layouts and native hit-testing work. Toolbar reserves 138 px on the right.
-  Caption zone is 32 high at top-right; the 52 px toolbar's right group sits beneath/left of it - keep the
+  Below 180 px keep Close and move Minimize and Maximize into More. Suppress custom buttons with server captions. Caption zone is 32 high at top-right; the 52 px toolbar's right group sits beneath/left of it - keep the
   search field and view controls left of `window_width - 138 - 12` when there is no room.
 - **Linux (Ubuntu/GNOME/KDE):** CSD with rounded top corners 12, resize border 8 px (inside shadow
   margin 24), caption buttons 28 x 28 round, glyph 12, 6 px gaps, right-aligned, 12 px from the edge,
@@ -498,7 +501,7 @@ Disabled 0.4 opacity. At most one Primary per view/sheet. Default button in a sh
 Track 4 px high, radius 2, `control_fill_hover`; fill `accent`; thumb 16 px circle `#FFFFFF`, 0.5 px `#00000026` ring, shadow `e1`
 (dark theme thumb `#F5F5F5`); drag scales to 18 px. Hit height 24. Value tooltip above the thumb while dragging.
 **Bipolar** (Tuning sliders; VSCO style): track 2 px `separator_strong`, fill from the centre mark (4 px tick) towards the thumb; double-click or
-Alt-click resets to centre; value read-out Footnote right-aligned, fixed width 36. Thumbnail-size slider: width 120, small `image` 12 px and large `image` 18 px icons at the ends, keyboard step 8 px.
+Alt-click or 0 with a bipolar slider focused resets to centre; value read-out Footnote right-aligned, fixed width 36. Thumbnail-size slider: width 120, small `image` 12 px and large `image` 18 px icons at the ends, keyboard step 8 px.
 Arrow keys +/-1%, Shift +/-10%.
 
 ### 8.7 Toggle (switch)
@@ -530,7 +533,7 @@ Bottom-centre, 16 px above the tray/filmstrip/pill; one at a time (replace); mot
 - Layout: justified-square grid; thumbnail edge from slider 80-320 (default 160), gutter 4, outer margin 16. Image `cover`-cropped to 1:1,
   radius 6; "Show full photo" setting switches to `contain` on `thumb_placeholder`.
 - Placeholder `thumb_placeholder` until loaded, then 200 ms fade-in; never a spinner.
-- Hover (>= 120 px cells): top-right 22 px circle star-toggle chip and bottom-left filename chip (Footnote, white on `#00000099`, radius 4,
+- Hover or keyboard focus (>= 120 px cells): top-right 24 px circle star-toggle chip and bottom-left filename chip (Footnote, white on `#00000099`, radius 4,
   max 80% width, ellipsis), fade `hover` 120 ms. No scale/zoom on hover.
 - Starred: always-visible filled star 14 px (`star`, outlined) inside a 22 px `#00000099` circle, bottom-right.
 - Selected: 3 px `accent` ring outside the image (radius 8), image inset by nothing, plus 20 px circle badge top-left (`accent_fill`, white `check` 12);
@@ -551,7 +554,7 @@ icon `dots-three`. Next header pushes the stuck one off (no overlap). Collapse i
 Floating card docked at the bottom of the content area, inset 12 left/right/bottom, radius 14, `raised` @ 92%, 1 px `separator`, shadow `e2`.
 Height 88 (thumbs 56 + padding 16), slides up `panel`; empty state = 44 px collapsed capsule with `tray` icon + "Drop photos here to hold a selection" Subhead secondary.
 Left: scrolling thumbnails 56 x 56, radius 6, gap 6; hover shows a `x` remove chip; first-in-first. Count badge Caption `accent_fill` pill at
-card top-left, floating -8 px. Right group (gap 4, icon buttons with labels in tooltip; labels visible when width >= 900):
+card top-left, inset 4 px. Right group (gap 4, icon buttons with labels in tooltip; labels visible when width >= 900):
 Rotate left, Rotate right, Slideshow, Export, Print, `dots-three` (GIF, Copy, Rename...), then 1 px divider, **Clear** (borderless), then Delete (icon, `destructive`).
 Tray photos can be dragged between folders/sidebar. Use the tray disclosure button. Ctrl+T retains the config editor.
 
@@ -565,21 +568,21 @@ the Library button always returns to the grid. Preserve the Escape priority and 
 Zoom HUD: transient centred chip "125%" for 900 ms (existing behaviour), Callout white on `#000000A6`, radius 14.
 
 ### 8.16 Filmstrip (always dark)
-Full-width bottom strip, height 88, `glass_dark_tint` @ 78% with 1 px top `glass_border`; padding 12 16; thumbs 64 x 64 (cover), radius 4, gap 6; current =
+Full-width bottom strip, height = thumb edge + 24 (88 at 64, 120 at 96), `glass_dark_tint` @ 78% with 1 px top `glass_border`; padding 12 16; square thumbs using the saved size (64 illustrated, cover), radius 4, gap 6; current =
 2 px `#FFFFFF` ring and opacity 1.0, others opacity 0.75, hover 1.0; centres the current item with 200 ms scroll; click selects (slide transition),
 wheel scrolls horizontally. Slides down out of view with the pill; `Ctrl+2` toggles it persistently.
 
 ### 8.17 Edit panel (always dark)
 Right side, width 320, background `#1C1C1E` @ 96% (opaque on Linux/GNOME), 1 px left `separator`, no shadow. Slides in `panel`; the viewer canvas re-fits to the
-remaining width (animate the fit, do not overlay the photo). Header (52 high, aligned with toolbar): segmented control with three segments
+remaining width (animate the fit, do not overlay the photo). Header (52 high, starting at y32 below Windows captions and y0 when clear): segmented control with three segments
 **Basic Fixes / Tuning / Effects** (icons `magic-wand`, `sliders`, `sparkle` + text; text-only below 300 px), padding 0 16. Scroll body padding 16, section gaps 20.
-Sticky footer 56 high: left `Undo` / `Redo` icon buttons + borderless `Reset`; right Primary **Done**; a borderless `Revert to original` in the overflow menu.
+Sticky footer 56 high: left `Undo` / `Redo` icon buttons + borderless `Reset`; right Primary **Done** (secondary while Apply is present); a borderless `Revert to original` in the overflow menu.
 - **Basic Fixes:** 2-column grid of tool tiles (each (320-32-8)/2 = 140 x 64, radius 14, fill `#FFFFFF14`, icon 20 over label Callout, hover `#FFFFFF1F`).
-  Tiles: Auto enhance (accent-tinted, first), Crop, Straighten, Red-eye, Retouch, Fill light, Text, Resize, Remove background, Flip, Rotate, Colour picker. Choosing a tool expands an inline options
+  Fill light opens the same adjustment as Tuning. Tiles: Auto enhance (accent-tinted, first), Crop, Straighten, Red-eye, Retouch, Fill light, Text, Resize, Remove background, Flip, Rotate, Colour picker. Choosing a tool expands an inline options
   area below the grid (accordion 280 ms) with its sliders + `Apply` Primary / `Cancel`; one open at a time. Crop shows aspect chips (Original, 1:1, 4:3, 16:9, Free) as a segmented wrap.
 - **Tuning:** vertical list of bipolar sliders (section 8.6): Fill light, Highlights, Shadows, Exposure, Contrast, Colour temperature (track allowed a 2-stop blue-to-amber gradient, the only gradient in the app), Saturation, Sharpen.
   Row: label Callout `on_glass` left, value Footnote right (`on_glass_secondary`), slider below; row height 52. Changes preview live (debounce render 16 ms), commit on release.
-- **Effects:** 2-column grid of preview thumbnails 140 x 104 (rendered from the current photo at 140 px), radius 6, label Footnote under (centred); selected = 2 px `#64B5F6` ring;
+- **Effects:** 2-column grid of preview thumbnails with width (panel width − 40)/2 and height 104/140 of width, radius 6, label Footnote under (centred); selected = 2 px `#64B5F6` ring;
   below grid an "Amount" slider appears for the chosen effect. "None" first.
 - Overlay mode controls (ghost, click-through, always on top, opacity) are **not** in the edit panel: they live in the toolbar overflow menu and
   a compact corner group (see 8.18).
