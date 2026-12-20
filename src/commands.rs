@@ -1,9 +1,10 @@
-use crate::{app::Photos, keymap::KeyCombo, viewer::Surface};
+use crate::{app::Photos, keymap::KeyCombo};
 use gpui::{point, Context, Window};
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
+    Edit,
     Library,
     Step(isize),
     Frame(isize),
@@ -62,7 +63,7 @@ impl Command {
             ("A", false, false, false) => Pan(50., 0.),
             ("D", false, false, false) => Pan(-50., 0.),
             ("F3", ..) => MoveWindow,
-            ("F5", ..) => Reload,
+            ("F5", ..) | ("Z", true, false, false) => Reload,
             ("F11", ..) => Fullscreen,
             ("Num1", true, ..) => Toolbar,
             ("Num2", true, ..) => Strip,
@@ -78,12 +79,40 @@ impl Command {
 impl Photos {
     pub fn dispatch(&mut self, cmd: Command, w: &mut Window, cx: &mut Context<Self>) {
         use Command::*;
+        if matches!(cmd, Frame(_) | Animate | Slide(_)) {
+            if self.edit.open {
+                self.edit_done()
+            }
+            self.clear_edit();
+            if matches!(cmd, Frame(_)) {
+                self.viewer.playing = false;
+            }
+        }
+        if cmd == Edit {
+            if self.edit.open {
+                self.edit_done()
+            } else {
+                self.edit_open(0)
+            }
+            cx.notify();
+            return;
+        }
+        if cmd == Escape && !self.config.exit_by_escape && self.edit_escape() {
+            cx.notify();
+            return;
+        }
+        if matches!(cmd, Rotate(_) | Mirror(_)) {
+            self.edit_transform(cmd);
+            cx.notify();
+            return;
+        }
         let v = &mut self.viewer;
         v.last_action = Some(Instant::now());
         if !matches!(cmd, More | Escape) {
             v.menu = false
         }
         match cmd {
+            Edit => unreachable!(),
             Library => self.return_library(cx),
             Open => self.choose(false, cx),
             Step(d) => self.navigate(d, cx),
@@ -100,23 +129,7 @@ impl Photos {
                 v.playing = !v.playing;
                 v.frame_time = Some(Instant::now())
             }
-            Rotate(_) | Mirror(_) => {
-                if !v.loading {
-                    if let Some(data) = &mut v.image {
-                        let src = data.active_image_mut();
-                        *src = match cmd {
-                            Rotate(true) => crate::image_ops::rotate_90_cw(src),
-                            Rotate(false) => crate::image_ops::rotate_90_ccw(src),
-                            Mirror(true) => image::imageops::flip_horizontal(src),
-                            _ => image::imageops::flip_vertical(src),
-                        };
-                        let surface = Surface::make(src);
-                        v.replace(surface);
-                        v.dirty = true;
-                        v.set_fit(true, self.config.stretch, false)
-                    }
-                }
-            }
+            Rotate(_) | Mirror(_) => unreachable!(),
             Fit => {
                 v.set_fit(!v.fit, self.config.stretch, self.config.smooth_animations);
                 v.hud = Some(Instant::now())

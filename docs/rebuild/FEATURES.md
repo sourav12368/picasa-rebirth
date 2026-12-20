@@ -119,13 +119,13 @@ Editing
 - [x] Shift+Left / Shift+Right: mirror horizontal (both do the same; Right also mirrors H) `app.rs:1670-1671`, `app.rs:1681-1682`
 - [x] Shift+Up / Shift+Down: mirror vertical `app.rs:1690-1691`, `app.rs:1705-1706`
 - [ ] Alt+Left / Alt+Right: free-rotate -0.5 / +0.5 deg per press; releasing Alt resets the free-rotate base `app.rs:1672-1673`, `app.rs:1683-1684`, `ui.rs:552-566`
-- [ ] Ctrl+A: select visible image area as crop `app.rs:1759`
-- [ ] Enter: apply crop `app.rs:1835`
+- [x] Ctrl+A: select visible image area as crop `app.rs:1759`
+- [x] Enter: apply crop `app.rs:1835`
 - [ ] Delete: with selection -> fill selection with background; otherwise request delete to trash; Shift+Delete -> permanent `app.rs:1836-1842`
-- [ ] Insert: inpaint selection from edges `app.rs:1843`
+- [x] Insert: inpaint selection from edges `app.rs:1843`
 - [ ] Ctrl+C copy, Ctrl+X cut (copy then delete selection), Ctrl+V paste `app.rs:1768-1773`
-- [ ] Ctrl+N: noise removal (shader2, smooth 1.2) `app.rs:1811`
-- [ ] Ctrl+R: toggle resize dialog `app.rs:1825`
+- [x] Ctrl+N: noise removal (shader2, smooth 1.2) `app.rs:1811`
+- [x] Ctrl+R: toggle resize dialog `app.rs:1825`
 - [ ] Ctrl+Q: reset colour adjustments (stores redo); Ctrl+W: redo colour `app.rs:1823-1824`
 - [ ] Ctrl+Z: reset all (reload image, clear colour/crop/free-rotate) `app.rs:1834`
 
@@ -159,8 +159,8 @@ Window/overlay
 - [x] Middle click: toggle Fit <-> 100% `ui.rs:929-931`
 - [x] Middle drag (>20 px both axes): zoom to the dragged box (zoom spring omega 10.5), else treated as click `ui.rs:905-928`; box drawn `#BF00FFA2` 1.5 px `ui.rs:993-1002`
 - [ ] Left drag: pan (cancels fit mode), or `StartDrag` window move when `fit_window ^ Shift` `ui.rs:891-899`
-- [ ] Ctrl+Shift + left click/drag: eraser brush `ui.rs:887-890`
-- [ ] Ctrl+Alt + left click/drag: colour-key background remover `ui.rs:883-886`
+- [x] Ctrl+Shift + left click/drag: eraser brush `ui.rs:887-890`
+- [x] Ctrl+Alt + left click/drag: colour-key background remover `ui.rs:883-886`
 - [ ] Ctrl+Alt+Shift + left click: sample pixel as window background (`Custom`) `ui.rs:879-882`
 - [ ] Right drag (>6 px): crop selection in image coords, aspect locked if `crop_aspect` set `ui.rs:940-962`
 - [ ] Right click (no drag): open context menu at cursor `ui.rs:963-974`
@@ -307,20 +307,20 @@ Loading and caches
 - [ ] Load failure -> toast with error `app.rs:573-575`
 
 Edits (all operate on `base_rgba`, mark `dirty`)
-- [ ] Rotate 90 CW/CCW; mirror H/V `image_ops.rs:643-657`
+- [x] Rotate 90 CW/CCW; mirror H/V `image_ops.rs:643-657`
 - [ ] Free rotate: rotates from a stored base by accumulated angle, zoomed to hide corners, bilinear `image_ops.rs:663-716`, `app.rs:1002-1017`
-- [ ] Crop to selection (pixel rect floor/ceil, clamped) `app.rs:1019-1068`, `image_ops.rs:630-637`
-- [ ] Select all: visible intersection of image and viewport, else full image `app.rs:1040-1056`
+- [x] Crop to selection (pixel rect floor/ceil, clamped) `app.rs:1019-1068`, `image_ops.rs:630-637`
+- [x] Select all: visible intersection of image and viewport, else full image `app.rs:1040-1056`
 - [ ] Delete selection: fill with `background.to_rgba()`; if alpha<255 forces PNG save `app.rs:1070-1084`, `image_ops.rs:526-535`
-- [ ] Insert (inpaint): ring of border pixels, circular box filter width 21, inverse-distance blend; needs >=3x3 `image_ops.rs:540-628`
-- [ ] Noise removal: 3x3 edge-preserving blend, step=round(1.2); `xx = clamp(0.01*(1/diff - 1),0,1)`; multithreaded rows if >=32768 px `effects.rs:149-241`
-- [ ] Colour pipeline (shader1): negative -> gamma LUT -> hue (Rodrigues) -> brightness -> temp/tint/RGB with luma factor `1-4(0.5-lum)^2` -> saturation -> contrast -> opacity; multithreaded if >=65536 px; identity short-circuit `effects.rs:6-127`, `effects.rs:130-145` `[AGNOSTIC]`
-- [ ] Eraser brush: paints rect of `eraser_size` centred at cursor with background fill `image_ops.rs:376-395`
-- [ ] Colour-key remover: collects distinct colours in `remover_size` box, replaces all matching pixels image-wide `image_ops.rs:400-436`
+- [x] Insert (inpaint): ring of border pixels, circular box filter width 21, inverse-distance blend; needs >=3x3 `image_ops.rs:540-628`
+- [x] Noise removal: 3x3 edge-preserving blend, step=round(1.2); `xx = clamp(0.01*(1/diff - 1),0,1)`; multithreaded rows if >=32768 px `effects.rs:149-241`
+- [x] Colour pipeline (shader1): negative -> gamma LUT -> hue (Rodrigues) -> brightness -> temp/tint/RGB with luma factor `1-4(0.5-lum)^2` -> saturation -> contrast -> opacity; multithreaded if >=65536 px; identity short-circuit `effects.rs:6-127`, `effects.rs:130-145` `[AGNOSTIC]`
+- [x] Eraser brush: paints rect of `eraser_size` centred at cursor with background fill `image_ops.rs:376-395`
+- [x] Colour-key remover: collects distinct colours in `remover_size` box, replaces all matching pixels image-wide `image_ops.rs:400-436`
 - [ ] Auto-remove background: flood fill from border pixels within `bg_tolerance` (default 18, per-channel) of any corner colour; sets background Transparent; forces PNG; toast variants `image_ops.rs:445-523`, `app.rs:1489-1505`
 - [ ] Sample pixel as background -> `Custom` `app.rs:1507-1515`
 - [ ] Transparent-aware: `image_has_transparency` `image_ops.rs:439-441`
-- [ ] Resize (Lanczos3) `image_ops.rs:639-641`
+- [x] Resize (Lanczos3) `image_ops.rs:639-641`
 - [ ] Reset all / reset colour with redo slot `app.rs:949-971`
 - [ ] Save: renders colour pipeline into output; Save As reopens target; forces PNG prompt if transparent and current format has no alpha (png/tif/tiff/gif ok); default name `stem + default_save_format` (or ".png" when transparent); jpg -> png extension swap when transparent; toasts "Saved ..." / "Save failed: ..." `app.rs:1147-1231`
 - [ ] Save selection: crops rendered image first `app.rs:1151-1160`

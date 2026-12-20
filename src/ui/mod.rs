@@ -1,6 +1,7 @@
+mod edit;
 mod library;
-mod viewer;
 mod theme;
+mod viewer;
 
 use gpui::{AssetSource, SharedString};
 use std::borrow::Cow;
@@ -36,7 +37,31 @@ icons!(
     "check-circle",
     "squares-four",
     "rows",
-    "arrows-down-up","caret-left","play","pause","arrow-counter-clockwise","arrow-clockwise","magnifying-glass-minus","magnifying-glass-plus","info","sliders-horizontal"
+    "arrows-down-up",
+    "caret-left",
+    "play",
+    "pause",
+    "arrow-counter-clockwise",
+    "arrow-clockwise",
+    "magnifying-glass-minus",
+    "magnifying-glass-plus",
+    "info",
+    "sliders-horizontal",
+    "magic-wand",
+    "crop",
+    "ruler",
+    "eye",
+    "bandaids",
+    "sun-dim",
+    "text-aa",
+    "corners-out",
+    "selection-background",
+    "flip-horizontal",
+    "palette",
+    "sliders",
+    "sparkle",
+    "arrow-u-up-left",
+    "arrow-u-up-right"
 );
 
 impl AssetSource for Assets {

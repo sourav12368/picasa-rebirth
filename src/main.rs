@@ -3,6 +3,7 @@
 mod app;
 mod commands;
 mod config;
+mod edit;
 mod effects;
 mod image_ops;
 mod keymap;

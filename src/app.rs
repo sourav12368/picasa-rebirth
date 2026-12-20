@@ -32,6 +32,7 @@ pub enum Menu {
 }
 
 pub struct Photos {
+    pub edit: crate::edit::Editor,
     pub viewer: crate::viewer::Viewer,
     pub keymap: crate::keymap::KeyRemap,
     pub screenshot: bool,
@@ -56,6 +57,7 @@ impl Photos {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let mut app = Self {
+            edit: crate::edit::Editor::new(),
             library: Default::default(),
             viewer: Default::default(),
             screenshot,

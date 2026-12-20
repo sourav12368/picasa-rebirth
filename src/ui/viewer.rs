@@ -68,7 +68,10 @@ impl Photos {
             .replace(now)
             .map_or(0.016, |t| (now - t).as_secs_f32().min(0.05));
         let area = w.viewport_size();
-        let viewport = point(area.width.into(), area.height.into());
+        let viewport = point(
+            (f32::from(area.width) - self.edit.panel_width(f32::from(area.width))).max(1.),
+            area.height.into(),
+        );
         if viewport != v.viewport {
             v.viewport = viewport;
             if v.fit {
@@ -152,8 +155,18 @@ impl Photos {
             .on_action(cx.listener(|s, _: &CloseMenu, w, cx| s.dispatch(Escape, w, cx)))
             .on_action(cx.listener(|s, _: &OpenAction, w, cx| s.dispatch(Command::Open, w, cx)))
             .on_drop(cx.listener(|s, e: &ExternalPaths, _, cx| s.import(e.paths().to_vec(), cx)))
+            .on_modifiers_changed(cx.listener(|s, e: &ModifiersChangedEvent, _, _| {
+                if !e.modifiers.alt && s.edit.free_base.take().is_some() {
+                    s.edit.angle = 0.
+                }
+            }))
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 let key = s.keymap.remap(&KeyCombo::from_gpui(&e.keystroke));
+                if s.edit_key(&key, e) {
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
                 if let Some(cmd) = Command::from_key(&key) {
                     if !e.is_held || matches!(cmd, Pan(..) | Zoom(..) | Step(..)) {
                         if let Step(_) = cmd {
@@ -174,6 +187,9 @@ impl Photos {
             }))
             .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
                 let p = pos(e.position);
+                if s.edit_move(p, e, cx) {
+                    return;
+                }
                 let v = &mut s.viewer;
                 v.last_action = Some(Instant::now());
                 v.hover = p.y > v.viewport.y - s.config.thumbnail_size - 30.;
@@ -202,13 +218,20 @@ impl Photos {
             }));
         let mut photo = div()
             .absolute()
-            .size_full()
+            .top_0()
+            .left_0()
+            .w(px(width))
+            .h_full()
             .overflow_hidden()
             .on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| {
                 let (delta, step) = match e.delta {
                     ScrollDelta::Lines(p) => (p.y * 0.1, p.y * 20.),
                     ScrollDelta::Pixels(p) => (f32::from(p.y) / 2400., p.y.into()),
                 };
+                if s.brush_scroll(step, e.modifiers) {
+                    cx.notify();
+                    return;
+                }
                 if s.config.wheel_step && !e.modifiers.control {
                     if step.abs() > 1. {
                         s.navigate(if step > 0. { -1 } else { 1 }, cx)
@@ -230,6 +253,10 @@ impl Photos {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|s, e: &MouseDownEvent, w, cx| {
+                    if s.edit_press(pos(e.position), e.modifiers) {
+                        cx.notify();
+                        return;
+                    }
                     if s.viewer.menu {
                         s.viewer.menu = false;
                         cx.notify();
@@ -246,11 +273,29 @@ impl Photos {
             )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|s, _, _, _| s.viewer.drag = None),
+                cx.listener(|s, _, _, cx| {
+                    s.viewer.drag = None;
+                    s.edit_end();
+                    cx.notify()
+                }),
             )
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(|s, _, w, cx| s.dispatch(More, w, cx)),
+                cx.listener(|s, e: &MouseDownEvent, _, _| s.edit.right = Some(pos(e.position))),
+            )
+            .on_mouse_up(
+                MouseButton::Right,
+                cx.listener(|s, e: &MouseUpEvent, w, cx| {
+                    if let Some(a) = s.edit.right.take() {
+                        let b = pos(e.position);
+                        if (a.x - b.x).hypot(a.y - b.y) > 6. {
+                            s.set_selection(a, b);
+                            cx.notify()
+                        } else {
+                            s.dispatch(More, w, cx)
+                        }
+                    }
+                }),
             )
             .on_mouse_down(
                 MouseButton::Middle,
@@ -313,7 +358,7 @@ impl Photos {
                     .border_color(rgba(0xbf00ffa2)),
             )
         }
-        base = base.child(photo);
+        base = base.child(self.edit_overlay(photo, cx));
         if v.loading || v.error.is_some() || v.hud.is_some_and(|t| t.elapsed().as_millis() < 900) {
             let msg = v.error.clone().unwrap_or_else(|| {
                 if v.loading {
@@ -333,7 +378,12 @@ impl Photos {
             )
         }
         let idle = v.last_action.map_or(0., |t| t.elapsed().as_secs_f32());
-        let shown = self.screenshot || idle < 2.5 || v.menu || v.hover || v.error.is_some();
+        let shown = self.edit.open
+            || self.screenshot
+            || idle < 2.5
+            || v.menu
+            || v.hover
+            || v.error.is_some();
         let name = v
             .current()
             .and_then(|p| p.file_name())
@@ -389,7 +439,7 @@ impl Photos {
                 )
             }
             base = base.child(bar);
-            if !self.config.auto_hide_prev_next || v.edge != 0 {
+            if !self.edit.open && (!self.config.auto_hide_prev_next || v.edge != 0) {
                 for dir in [-1, 1] {
                     if !self.config.auto_hide_prev_next || v.edge == dir {
                         base = base.child(
@@ -427,11 +477,12 @@ impl Photos {
             }
         }
         let edge = self.config.thumbnail_size.clamp(32., 256.);
-        let strip = self.config.show_thumbnails
+        let strip = !self.edit.open
+            && self.config.show_thumbnails
             && (!self.config.auto_hide_thumbnails || shown)
             && height > edge + 150.;
         let bottom = 16. + if strip { edge + 24. } else { 0. };
-        if shown {
+        if shown && !self.edit.open {
             let mut pill = glass().h(px(44.)).px(px(8.)).shadow_lg();
             if width >= 146. {
                 pill = pill.child(action("caret-left", Step(-1), cx)).child(action(
@@ -466,7 +517,8 @@ impl Photos {
                     )
                     .child(action("magnifying-glass-plus", Zoom(0.1), cx))
                     .child(action(if starred { "star-fill" } else { "star" }, Star, cx))
-                    .child(action("info", Info, cx));
+                    .child(action("info", Info, cx))
+                    .child(action("sliders-horizontal", Edit, cx));
             }
             pill = pill.child(action("dots-three", More, cx));
             base = base.child(
@@ -490,6 +542,7 @@ impl Photos {
                 .rounded_lg()
                 .p_1();
             for (label, cmd) in [
+                ("Edit", Edit),
                 ("Library", Library),
                 ("Open…", Command::Open),
                 ("Previous", Step(-1)),
@@ -564,6 +617,9 @@ impl Photos {
                 )
             }
             base = base.child(film)
+        }
+        if self.edit.open {
+            base = base.child(self.edit_panel(w, cx))
         }
         base
     }

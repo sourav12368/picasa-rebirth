@@ -191,6 +191,7 @@ impl Viewer {
 impl Photos {
     pub fn return_library(&mut self, cx: &mut Context<Self>) {
         self.viewer.invalidate();
+        self.clear_edit();
         self.viewer.active = false;
         self.viewer.files.clear();
         self.viewer.menu = false;
@@ -279,6 +280,7 @@ impl Photos {
         }
     }
     pub fn load_current(&mut self, delta: isize, cx: &mut Context<Self>) {
+        self.clear_edit();
         let v = &mut self.viewer;
         let Some(path) = v.current().cloned() else {
             v.error = Some("No supported image selected".into());
@@ -329,6 +331,15 @@ impl Photos {
                         v.image = Some(data);
                         v.replace(surface);
                         v.set_fit(true, s.config.stretch, false);
+                        if s.screenshot {
+                            if let Ok(tab) = std::env::var("PICASA_EDIT_TAB") {
+                                s.edit_open(match tab.as_str() {
+                                    "tuning" => 1,
+                                    "effects" => 2,
+                                    _ => 0,
+                                });
+                            }
+                        }
                     }
                     Err(e) => {
                         v.image = None;
