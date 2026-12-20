@@ -3,7 +3,7 @@ use super::{
     theme::Theme,
 };
 use crate::{
-    app::{CloseMenu, Open as OpenAction, Photos},
+    app::{CloseMenu, Open as OpenAction, OpenSettings, Photos},
     commands::Command::{self, *},
     keymap::KeyCombo,
     overlay::{self, BackgroundModeTag, Op},
@@ -178,6 +178,9 @@ impl Photos {
             .bg(overlay::clear_color(&self.config))
             .on_action(cx.listener(|s, _: &CloseMenu, w, cx| s.dispatch(Escape, w, cx)))
             .on_action(cx.listener(|s, _: &OpenAction, w, cx| s.dispatch(Command::Open, w, cx)))
+            .on_action(cx.listener(|s, _: &OpenSettings, w, cx| {
+                s.dispatch(Settings(crate::ui::settings::TAB_GENERAL), w, cx)
+            }))
             .on_drop(cx.listener(|s, e: &ExternalPaths, _, cx| s.import(e.paths().to_vec(), cx)))
             .on_modifiers_changed(cx.listener(|s, e: &ModifiersChangedEvent, _, _| {
                 if !e.modifiers.alt && s.edit.free_base.take().is_some() {
@@ -185,7 +188,8 @@ impl Photos {
                 }
             }))
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
-                let key = s.keymap.remap(&KeyCombo::from_gpui(&e.keystroke));
+                let raw = KeyCombo::from_gpui(&e.keystroke);
+                let key = s.keymap.remap(&raw);
                 if s.edit_key(&key, e) {
                     cx.stop_propagation();
                     cx.notify();
@@ -203,6 +207,9 @@ impl Photos {
                                 return;
                             }
                             s.viewer.last_step = Some(Instant::now());
+                        }
+                        if s.macros.recording && !matches!(cmd, Macros) {
+                            s.macros.steps.push(crate::macro_script::MacroStep::Key(key.clone()));
                         }
                         s.dispatch(cmd, w, cx);
                         cx.stop_propagation()
@@ -812,6 +819,12 @@ impl Photos {
                 ("Rounded corners", Overlay(Op::CornerRadius)),
                 ("Move/zoom window    F3", MoveWindow),
                 ("Fullscreen    F11", Fullscreen),
+                ("Settings…    Ctrl+,", Settings(crate::ui::settings::TAB_GENERAL)),
+                ("Shortcuts…    Ctrl+K", Settings(crate::ui::settings::TAB_SHORTCUTS)),
+                ("Macros…    Ctrl+M", Macros),
+                ("Config editor…    Ctrl+T", ConfigEditor),
+                ("Help    F1", Command::Help),
+                ("About    Ctrl+F1", About),
                 ("Exit    Alt+F4", Overlay(Op::Close)),
             ] {
                 menu = menu.child(

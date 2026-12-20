@@ -1,5 +1,5 @@
 use super::theme::Theme;
-use crate::app::{AddFolder, CloseMenu, Help, Menu, Notes, Open, Photos};
+use crate::app::{AddFolder, CloseMenu, Help, Menu, Notes, Open, OpenSettings, Photos};
 use gpui::{
     div, img, prelude::*, px, svg, Context, Div, ExternalPaths, FontWeight, MouseButton, Rgba,
     Stateful, Window, WindowControlArea,
@@ -262,9 +262,9 @@ impl Photos {
                         .child(
                             div().text_size(px(12.)).text_color(t.secondary).child(
                                 if cfg!(target_os = "macos") {
-                                    "âŒ˜O to open  Â·  Right-click for tools"
+                                    "⌘O to open  ·  Right-click for tools"
                                 } else {
-                                    "Ctrl+O to open  Â·  Right-click for tools"
+                                    "Ctrl+O to open  ·  Right-click for tools"
                                 },
                             ),
                         )
@@ -362,6 +362,29 @@ impl Photos {
                                 s.menu = None;
                                 s.overlay_action(crate::overlay::Op::Full, w, cx)
                             })),
+                    )
+                    .child(
+                        button("menu-settings", t)
+                            .child("Settings…    Ctrl+,")
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.open_settings(crate::ui::settings::TAB_GENERAL, cx)
+                            })),
+                    )
+                    .child(
+                        button("menu-shortcuts", t)
+                            .child("Shortcuts…    Ctrl+K")
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.open_settings(crate::ui::settings::TAB_SHORTCUTS, cx)
+                            })),
+                    )
+                    .child(
+                        button("menu-macros", t)
+                            .child("Macros…    Ctrl+M")
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.menu = None;
+                                s.settings.macro_open = true;
+                                cx.notify()
+                            })),
                     );
                 if width < 180. {
                     popup = popup
@@ -379,7 +402,7 @@ impl Photos {
             }
             Menu::Help => {
                 popup = popup.child(div().p(px(10.)).child(if cfg!(target_os = "macos") {
-                    "âŒ˜O   Open Image\nâ‡§âŒ˜O   Add Folder\nF1   Shortcuts"
+                    "⌘O   Open Image\n⇧⌘O   Add Folder\nF1   Shortcuts"
                 } else {
                     "Ctrl+O   Open Image\nCtrl+Shift+O   Add Folder\nF1   Shortcuts"
                 }));
@@ -412,7 +435,7 @@ impl Photos {
         if self.viewer.active {
             return self.viewer_screen(window, cx).into_any_element();
         }
-        let t = Theme::new(self.config.dark_mode);
+        let t = Theme::new(self.effective_dark(window));
         let width = f32::from(window.viewport_size().width);
         let height = f32::from(window.viewport_size().height);
         self.library.release(window);
@@ -645,6 +668,9 @@ impl Photos {
             )
             .on_action(cx.listener(|s, _: &Open, _, cx| s.choose(false, cx)))
             .on_action(cx.listener(|s, _: &AddFolder, _, cx| s.choose(true, cx)))
+            .on_action(cx.listener(|s, _: &OpenSettings, _, cx| {
+                s.open_settings(crate::ui::settings::TAB_GENERAL, cx)
+            }))
             .on_action(cx.listener(|s, _: &Help, _, cx| {
                 s.menu = Some(Menu::Help);
                 cx.notify()

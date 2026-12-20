@@ -22,6 +22,32 @@ impl KeyCombo {
         }
     }
 
+    pub fn display_tokens(&self) -> Vec<String> {
+        if self.key == "None" {
+            return vec!["None".to_string()];
+        }
+        let mut parts = Vec::new();
+        if self.ctrl {
+            parts.push(if cfg!(target_os = "macos") {
+                "Cmd".to_string()
+            } else {
+                "Ctrl".to_string()
+            });
+        }
+        if self.alt {
+            parts.push(if cfg!(target_os = "macos") {
+                "Option".to_string()
+            } else {
+                "Alt".to_string()
+            });
+        }
+        if self.shift {
+            parts.push("Shift".to_string());
+        }
+        parts.push(self.key.clone());
+        parts
+    }
+
     pub fn display(&self) -> String {
         if self.key == "None" {
             return "None".to_string();
@@ -44,6 +70,7 @@ impl KeyCombo {
 pub fn key_to_name(key: &str) -> String {
     match key {
         "\\" => "Backslash".into(),
+        "," | "comma" => "Comma".into(),
         "pageup" | "page_up" => "PageUp".into(),
         "pagedown" | "page_down" => "PageDown".into(),
         "+" | "=" => "OemPlus".into(),
@@ -125,6 +152,42 @@ impl KeyRemap {
         combo.clone()
     }
 
+    /// Returns a human-readable collision warning for `index`, naming the conflicting action.
+    pub fn conflict_for(&self, index: usize) -> Option<String> {
+        let entry = self.entries.get(index)?;
+        if entry.to.key == "None" {
+            return None;
+        }
+        let target = entry.to.display();
+        for (j, other) in self.entries.iter().enumerate() {
+            if j != index && other.to.key != "None" && other.to.display() == target {
+                let name = crate::commands::Command::from_key(&other.from)
+                    .map(|c| c.label())
+                    .unwrap_or("another remap");
+                return Some(format!("Already assigned to {name}"));
+            }
+        }
+        if let Some(cmd) = crate::commands::Command::from_key(&entry.to) {
+            if entry.to != entry.from && !self.from_set.contains_key(&target) {
+                return Some(format!("Already assigned to {}", cmd.label()));
+            }
+        }
+        None
+    }
+
+    /// Returns the display chord that currently triggers `default_combo`, or `"None"` if disabled.
+    pub fn effective_chord(&self, default_combo: &KeyCombo) -> String {
+        let target = default_combo.display();
+        if let Some(e) = self
+            .entries
+            .iter()
+            .find(|e| e.from.display() == target)
+        {
+            return e.to.display();
+        }
+        target
+    }
+
     pub fn preset_disable_space() -> Vec<KeyMapEntry> {
         vec![KeyMapEntry {
             from: KeyCombo {
@@ -202,5 +265,86 @@ impl KeyRemap {
                 tag: "Simplify Ctrl".into(),
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kc(ctrl: bool, alt: bool, shift: bool, key: &str) -> KeyCombo {
+        KeyCombo {
+            ctrl,
+            alt,
+            shift,
+            key: key.into(),
+        }
+    }
+
+    #[test]
+    fn remap_translates_suppresses_and_detects_conflicts() {
+        let mut r = KeyRemap {
+            entries: vec![
+                KeyMapEntry {
+                    from: kc(true, false, false, "Right"),
+                    to: kc(false, false, false, "J"),
+                    tag: String::new(),
+                },
+                KeyMapEntry {
+                    from: kc(false, false, false, "Space"),
+                    to: kc(false, false, false, "None"),
+                    tag: String::new(),
+                },
+                KeyMapEntry {
+                    from: kc(true, false, false, "Left"),
+                    to: kc(false, false, false, "J"),
+                    tag: String::new(),
+                },
+            ],
+            ..Default::default()
+        };
+        r.rebuild_index();
+        assert_eq!(r.remap(&kc(false, false, false, "J")), kc(true, false, false, "Right"));
+        assert_eq!(r.remap(&kc(true, false, false, "Right")).key, "None");
+        assert_eq!(r.remap(&kc(false, false, false, "Space")).key, "None");
+        assert_eq!(r.effective_chord(&kc(false, false, false, "Space")), "None");
+        assert_eq!(r.effective_chord(&kc(true, false, false, "Right")), "J");
+        let conflict = r.conflict_for(0).unwrap();
+        assert!(conflict.contains("Rotate left"), "unexpected: {conflict}");
+        assert!(r.conflict_for(1).is_none());
+
+        // Built-in collision warning when remapping to an active un-remapped chord.
+        let mut r2 = KeyRemap {
+            entries: vec![KeyMapEntry {
+                from: kc(true, false, false, "Right"),
+                to: kc(false, false, false, "Space"),
+                tag: String::new(),
+            }],
+            ..Default::default()
+        };
+        r2.rebuild_index();
+        let builtin = r2.conflict_for(0).unwrap();
+        assert!(builtin.contains("slideshow"), "unexpected: {builtin}");
+    }
+
+    #[test]
+    fn presets_and_json_round_trip() {
+        let mut r = KeyRemap {
+            entries: KeyRemap::preset_simplify_ctrl(),
+            ..Default::default()
+        };
+        r.rebuild_index();
+        assert_eq!(r.entries.len(), 20);
+        assert_eq!(r.remap(&kc(false, false, false, "O")), kc(true, false, false, "O"));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keymap.json");
+        r.save_file(&path).unwrap();
+        let loaded = KeyRemap::load_file(&path).unwrap();
+        assert_eq!(loaded.entries.len(), 20);
+        assert_eq!(
+            loaded.remap(&kc(false, false, false, "S")),
+            kc(true, false, false, "S")
+        );
+        assert_eq!(key_to_name(","), "Comma");
     }
 }

@@ -103,11 +103,57 @@ impl Render for Photos {
                     ),
             );
         }
-        if let Some(a) = self.tools.dialog {
+        let has_modal = self.tools.dialog.is_some() || self.settings.has_modal();
+        if has_modal {
             if !self.dialog_focus.is_focused(w) {
                 w.focus(&self.dialog_focus, cx)
             }
-            root = root.child(self.sheet(a, w, cx));
+            if let Some(a) = self.tools.dialog {
+                root = root.child(self.sheet(a, w, cx));
+            } else {
+                let dark = self.effective_dark(w);
+                let t = Theme::new(dark);
+                let sz = w.viewport_size();
+                if self.settings.macro_open {
+                    root = root.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .track_focus(&self.dialog_focus)
+                            .child(self.render_macro_sheet(t, sz, cx)),
+                    );
+                } else if self.settings.help_open || self.settings.about_open {
+                    root = root.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .track_focus(&self.dialog_focus)
+                            .child(self.render_help_about_sheet(self.settings.about_open, t, sz, cx)),
+                    );
+                } else if self.settings.overlay_open {
+                    let pw = (f32::from(sz.width) - 24.).clamp(280., 560.);
+                    let ph = (f32::from(sz.height) - 24.).clamp(280., 640.);
+                    let panel = self.render_settings_panel(t, dark, pw, ph, true, cx);
+                    root = root.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .occlude()
+                            .track_focus(&self.dialog_focus)
+                            .flex()
+                            .justify_center()
+                            .items_center()
+                            .bg(rgba(0x00000080))
+                            .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
+                                if s.handle_settings_key(e, w, cx) {
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }
+                            }))
+                            .child(panel),
+                    );
+                }
+            }
         } else if self.dialog_focus.is_focused(w) {
             w.focus(&self.focus, cx)
         }

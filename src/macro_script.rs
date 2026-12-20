@@ -57,6 +57,64 @@ impl MacroRunnerState {
     pub fn stop(&mut self) {
         self.running = false;
         self.wait_until = None;
+        self.loop_stack.clear();
+    }
+
+    /// Advances the runner by one step when ready. Returns a `Key` step to dispatch,
+    /// or `None` when waiting on a delay, looping internally, or finished.
+    pub fn step_ready(
+        &mut self,
+        now: std::time::Instant,
+        file_count: usize,
+    ) -> Option<KeyCombo> {
+        if !self.running {
+            return None;
+        }
+        if let Some(until) = self.wait_until {
+            if now < until {
+                return None;
+            }
+            self.wait_until = None;
+        }
+        for _ in 0..64 {
+            let Some(step) = self.steps.get(self.pc).cloned() else {
+                self.stop();
+                return None;
+            };
+            match step {
+                MacroStep::Key(k) => {
+                    self.pc += 1;
+                    return Some(k);
+                }
+                MacroStep::DelayMs(ms) => {
+                    self.pc += 1;
+                    if ms > 0 {
+                        self.wait_until = Some(now + std::time::Duration::from_millis(ms));
+                        return None;
+                    }
+                }
+                MacroStep::LoopStart => {
+                    self.pc += 1;
+                    self.loop_stack.push((self.pc, 0));
+                }
+                MacroStep::LoopEnd(n) => {
+                    let target = if n == 0 { file_count } else { n };
+                    if let Some((start, done)) = self.loop_stack.last_mut() {
+                        *done += 1;
+                        if target > 0 && *done < target {
+                            self.pc = *start;
+                        } else {
+                            self.loop_stack.pop();
+                            self.pc += 1;
+                        }
+                    } else {
+                        self.pc += 1;
+                    }
+                }
+            }
+        }
+        self.stop();
+        None
     }
 
     pub fn preset_next_rotate_right() -> Vec<MacroStep> {
@@ -109,5 +167,70 @@ impl MacroRunnerState {
             MacroStep::DelayMs(100),
             MacroStep::LoopEnd(1),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn replays_preset_respects_delay_and_cancels() {
+        let mut runner = MacroRunnerState {
+            steps: MacroRunnerState::preset_next_rotate_right(),
+            ..Default::default()
+        };
+        let t0 = Instant::now();
+        runner.start_run();
+        assert_eq!(runner.step_ready(t0, 3).unwrap().key, "Right");
+        assert_eq!(runner.step_ready(t0, 3).unwrap().key, "S");
+        assert_eq!(runner.step_ready(t0, 3).unwrap().key, "Right");
+        assert!(runner.step_ready(t0, 3).is_none()); // waiting 100ms delay
+        assert!(runner.running);
+        assert!(runner.step_ready(t0 + Duration::from_millis(50), 3).is_none());
+        assert!(runner.running);
+        assert!(runner.step_ready(t0 + Duration::from_millis(120), 3).is_none());
+        assert!(!runner.running);
+
+        // LoopEnd(0) repeats file_count times and stops cleanly when cancelled.
+        runner.steps = vec![
+            MacroStep::LoopStart,
+            MacroStep::Key(KeyCombo {
+                ctrl: false,
+                alt: false,
+                shift: false,
+                key: "Right".into(),
+            }),
+            MacroStep::LoopEnd(0),
+        ];
+        runner.start_run();
+        assert_eq!(runner.step_ready(t0, 3).unwrap().key, "Right");
+        runner.stop();
+        assert!(!runner.running);
+        assert!(runner.step_ready(t0, 3).is_none());
+
+        runner.start_run();
+        let mut fired = 0;
+        while runner.running {
+            if runner.step_ready(t0, 3).is_some() {
+                fired += 1;
+            }
+        }
+        assert_eq!(fired, 3);
+    }
+
+    #[test]
+    fn saves_and_loads_macro_json() {
+        let runner = MacroRunnerState {
+            steps: MacroRunnerState::preset_next_rotate_left(),
+            ..Default::default()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("macro.json");
+        runner.save_file(&path).unwrap();
+        let mut loaded = MacroRunnerState::default();
+        loaded.load_file(&path).unwrap();
+        assert_eq!(loaded.steps, runner.steps);
     }
 }

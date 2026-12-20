@@ -9,6 +9,7 @@ mod files;
 mod image_ops;
 mod keymap;
 mod library;
+mod macro_script;
 mod metadata;
 mod overlay;
 mod platform;

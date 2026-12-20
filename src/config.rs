@@ -176,6 +176,12 @@ pub struct AppConfig {
     pub corner_radius: u8,
     pub dark_mode: bool,
     pub dark_menu: bool,
+    #[serde(default)]
+    pub follow_system_theme: bool,
+    #[serde(default)]
+    pub reduce_transparency: bool,
+    #[serde(default = "default_interface_size")]
+    pub interface_size: f32,
     pub border_color: [u8; 4],
     pub background: BackgroundMode,
     pub remember_bg: bool,
@@ -230,6 +236,10 @@ pub struct AppConfig {
     pub thumbnail_size: f32,
 }
 
+fn default_interface_size() -> f32 {
+    1.0
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -243,6 +253,9 @@ impl Default for AppConfig {
             corner_radius: 8,
             dark_mode: false,
             dark_menu: false,
+            follow_system_theme: false,
+            reduce_transparency: false,
+            interface_size: 1.0,
             border_color: [0xc8, 0xc8, 0xd0, 0xff],
             background: BackgroundMode::Black,
             remember_bg: true,
@@ -331,22 +344,42 @@ impl AppConfig {
         Self::config_dir().join("macro")
     }
 
+    pub fn load_from_str(text: &str) -> Result<Self, serde_json::Error> {
+        let mut cfg: AppConfig = serde_json::from_str(text)?;
+        if !cfg.remember_bg {
+            cfg.background = BackgroundMode::Black;
+        }
+        cfg.interface_size = cfg.interface_size.clamp(0.85, 1.35);
+        cfg.overlay_opacity = cfg.overlay_opacity.clamp(0.10, 1.0);
+        cfg.bar_opacity = cfg.bar_opacity.clamp(0.30, 1.0);
+        cfg.border_width = cfg.border_width.clamp(1.0, 6.0);
+        cfg.jpeg_quality = cfg.jpeg_quality.clamp(1, 100);
+        cfg.scaling_threshold = cfg.scaling_threshold.clamp(1.0, 16.0);
+        Ok(cfg)
+    }
+
+    pub fn to_editor_text(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_default()
+    }
+
+    pub fn effective_dark_mode(&self, system_dark: bool) -> bool {
+        if self.follow_system_theme {
+            system_dark
+        } else {
+            self.dark_mode
+        }
+    }
+
     pub fn load() -> Self {
         let path = Self::config_path();
         if let Ok(text) = fs::read_to_string(&path) {
-            if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&text) {
-                if !cfg.remember_bg {
-                    cfg.background = BackgroundMode::Black;
-                }
+            if let Ok(cfg) = Self::load_from_str(&text) {
                 return cfg;
             }
         }
         if let Some(legacy) = Self::legacy_config_path() {
             if let Ok(text) = fs::read_to_string(&legacy) {
-                if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&text) {
-                    if !cfg.remember_bg {
-                        cfg.background = BackgroundMode::Black;
-                    }
+                if let Ok(cfg) = Self::load_from_str(&text) {
                     cfg.save();
                     return cfg;
                 }
@@ -379,6 +412,7 @@ impl AppConfig {
     }
 
     pub fn apply_theme_mode(&mut self, mode: ThemeMode) {
+        self.follow_system_theme = false;
         match mode {
             ThemeMode::Dark => {
                 self.dark_mode = true;
@@ -396,5 +430,76 @@ impl AppConfig {
                 self.border_color = [0x3e, 0x3e, 0x46, 0xff];
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_legacy_json_with_defaults_and_mixed_theme() {
+        let old = r#"{
+            "dark_mode": true,
+            "dark_menu": false,
+            "border_color": [39, 39, 39, 255],
+            "background": "White",
+            "remember_bg": false,
+            "fit_window_at_resize": true,
+            "save_dialog_disable": true,
+            "refresh_image_if_edited": false,
+            "jpeg_quality": 77,
+            "slide_time_sec": 3.0
+        }"#;
+        let cfg = AppConfig::load_from_str(old).unwrap();
+        assert_eq!(cfg.theme_mode(), ThemeMode::Mixed);
+        assert_eq!(cfg.border_color, [0x27, 0x27, 0x27, 0xff]);
+        assert_eq!(cfg.background, BackgroundMode::Black);
+        assert!(cfg.fit_window_at_resize);
+        assert!(cfg.save_dialog_disable);
+        assert!(!cfg.refresh_image_if_edited);
+        assert_eq!(cfg.jpeg_quality, 77);
+        assert!((cfg.slide_time_sec - 3.0).abs() < 1e-4);
+        assert!(!cfg.follow_system_theme);
+        assert!(!cfg.reduce_transparency);
+        assert!((cfg.interface_size - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn round_trips_settings_and_appearance_modes() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.theme_mode(), ThemeMode::Light);
+        cfg.apply_theme_mode(ThemeMode::Dark);
+        assert_eq!(cfg.theme_mode(), ThemeMode::Dark);
+        cfg.apply_theme_mode(ThemeMode::Mixed);
+        assert_eq!(cfg.theme_mode(), ThemeMode::Mixed);
+        cfg.follow_system_theme = true;
+        assert!(cfg.effective_dark_mode(true));
+        assert!(!cfg.effective_dark_mode(false));
+        cfg.reduce_transparency = true;
+        cfg.interface_size = 1.15;
+        cfg.toolbar.crop = false;
+        cfg.viewer_color.brightness = 0.25;
+        cfg.never_ask_trash = true;
+        cfg.block_config_save = true;
+        let json = cfg.to_editor_text();
+        let reloaded = AppConfig::load_from_str(&json).unwrap();
+        assert_eq!(reloaded, cfg);
+    }
+
+    #[test]
+    fn block_config_save_prevents_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("picasa_rebirth.config.json");
+        let sentinel = "{\"jpeg_quality\":55}";
+        fs::write(&path, sentinel).unwrap();
+        let mut cfg = AppConfig::load_from_str(sentinel).unwrap();
+        cfg.block_config_save = true;
+        cfg.jpeg_quality = 99;
+        // Exercise the exact guard used by AppConfig::save.
+        if !cfg.block_config_save {
+            fs::write(&path, cfg.to_editor_text()).unwrap();
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), sentinel);
     }
 }

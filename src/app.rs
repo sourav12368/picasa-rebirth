@@ -2,9 +2,9 @@ use crate::config::{AppConfig, ThemeMode};
 use gpui::{actions, Context, FocusHandle, KeyBinding, Window};
 use std::path::PathBuf;
 
-actions!(library, [Open, AddFolder, Help, Notes, CloseMenu]);
+actions!(library, [Open, AddFolder, Help, Notes, CloseMenu, OpenSettings]);
 
-pub fn bindings() -> [KeyBinding; 5] {
+pub fn bindings() -> [KeyBinding; 6] {
     let open = if cfg!(target_os = "macos") {
         "cmd-o"
     } else {
@@ -15,9 +15,15 @@ pub fn bindings() -> [KeyBinding; 5] {
     } else {
         "ctrl-shift-o"
     };
+    let prefs = if cfg!(target_os = "macos") {
+        "cmd-,"
+    } else {
+        "ctrl-,"
+    };
     [
         KeyBinding::new(open, Open, None),
         KeyBinding::new(folder, AddFolder, None),
+        KeyBinding::new(prefs, OpenSettings, None),
         KeyBinding::new("f1", Help, None),
         KeyBinding::new("ctrl-f1", Notes, None),
         KeyBinding::new("escape", CloseMenu, None),
@@ -37,6 +43,8 @@ pub struct Photos {
     pub edit: crate::edit::Editor,
     pub viewer: crate::viewer::Viewer,
     pub keymap: crate::keymap::KeyRemap,
+    pub macros: crate::macro_script::MacroRunnerState,
+    pub settings: crate::ui::settings::SettingsState,
     pub screenshot: bool,
     pub config: AppConfig,
     pub dialog_focus: FocusHandle,
@@ -85,6 +93,8 @@ impl Photos {
                 .as_deref()
                 .and_then(|p| crate::keymap::KeyRemap::load_file(p.as_ref()))
                 .unwrap_or_default(),
+            macros: Default::default(),
+            settings: Default::default(),
             config,
             focus,
             input,
@@ -94,6 +104,7 @@ impl Photos {
             message: None,
         };
         app.apply_screenshot_overlay_env();
+        app.apply_screenshot_settings_env();
         app.import(app.input.clone().into_iter().collect(), cx);
         app
     }

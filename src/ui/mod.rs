@@ -1,6 +1,8 @@
+pub mod controls;
 mod dialogs;
 mod edit;
 mod library;
+pub mod settings;
 mod theme;
 mod viewer;
 

@@ -29,8 +29,57 @@ pub enum Command {
     More,
     Escape,
     Open,
+    Settings(usize),
+    Macros,
+    ConfigEditor,
+    RevealConfig,
+    Help,
+    About,
 }
 impl Command {
+    pub fn label(self) -> &'static str {
+        use Command::*;
+        match self {
+            Overlay(_) => "Overlay control",
+            File(_) => "File action",
+            Edit => "Edit panel",
+            Library => "Library",
+            Step(-1) => "Previous image",
+            Step(_) => "Next image",
+            Frame(-1) => "Previous frame",
+            Frame(_) => "Next frame",
+            Slide(_) => "Play / pause slideshow",
+            Animate => "Play / pause animation",
+            Rotate(false) => "Rotate left",
+            Rotate(true) => "Rotate right",
+            Mirror(true) => "Mirror horizontal",
+            Mirror(false) => "Mirror vertical",
+            Fit => "Fit / 100%",
+            Zoom(d) if d > 0. => "Zoom in",
+            Zoom(_) => "Zoom out",
+            Stretch(_) => "Fit stretch",
+            Pan(..) => "Pan",
+            Reload => "Reload image",
+            Fullscreen => "Fullscreen",
+            Strip => "Toggle filmstrip",
+            AutoStrip => "Auto-hide filmstrip",
+            Toolbar => "Toggle toolbar",
+            Info => "Info overlay",
+            Star => "Toggle star",
+            MoveWindow => "Move/zoom window",
+            More => "Context menu",
+            Escape => "Escape / back",
+            Open => "Open image",
+            Settings(2) => "Keyboard shortcuts",
+            Settings(_) => "Settings",
+            Macros => "Macros",
+            ConfigEditor => "Config editor",
+            RevealConfig => "Reveal config folder",
+            Help => "Help",
+            About => "About",
+        }
+    }
+
     pub fn from_key(k: &KeyCombo) -> Option<Self> {
         use Command::*;
         if let Some(o) = crate::overlay::Op::key(k) {
@@ -79,6 +128,13 @@ impl Command {
             ("D", true, ..) => Info,
             ("Escape", ..) => Escape,
             ("O", true, false, false) => Open,
+            ("Comma", true, false, false) => Settings(crate::ui::settings::TAB_GENERAL),
+            ("K", true, false, false) => Settings(crate::ui::settings::TAB_SHORTCUTS),
+            ("M", true, false, false) => Macros,
+            ("T", true, false, false) | ("F2", false, false, true) => ConfigEditor,
+            ("F2", true, false, false) => RevealConfig,
+            ("F1", false, false, false) => Help,
+            ("F1", true, false, false) => About,
             ("M", false, false, false) => More,
             _ => return None,
         })
@@ -192,6 +248,26 @@ impl Photos {
                 if v.menu {
                     self.overlay.popover = false
                 }
+            }
+            Settings(tab) => self.open_settings(tab, cx),
+            Macros => {
+                self.viewer.menu = false;
+                self.settings.macro_open = !self.settings.macro_open;
+            }
+            ConfigEditor => {
+                self.settings.config_draft = self.config.to_editor_text();
+                self.open_settings(crate::ui::settings::TAB_ADVANCED, cx);
+            }
+            RevealConfig => {
+                let _ = crate::platform::show_in_folder(&crate::config::AppConfig::config_path());
+            }
+            Help => {
+                self.viewer.menu = false;
+                self.settings.help_open = true;
+            }
+            About => {
+                self.viewer.menu = false;
+                self.settings.about_open = true;
             }
             Escape => {
                 if self.config.exit_by_escape {

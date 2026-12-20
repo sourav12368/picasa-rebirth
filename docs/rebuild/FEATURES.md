@@ -39,12 +39,12 @@ Line numbers are for the files as read at the start of the rebuild. Note `app.rs
 Location: `ProjectDirs("com","PicasaRebirth","Picasa Rebirth")` config dir, file `picasa_rebirth.config.json`; subdirs `keymaps/`, `macro/` `config.rs:298-321`. Legacy migration from `OnePhotoViewer / One Photo Viewer / opv.config.json` `config.rs:306-309`, `config.rs:333-343`. `block_config_save` disables all saves `config.rs:350-352`. `remember_bg=false` forces Black at load `config.rs:327-329`. All `[AGNOSTIC]`.
 
 Window and chrome
-- [ ] `block_config_save` (false) - never write config `config.rs:170`
+- [x] `block_config_save` (false) - never write config `config.rs:170`
 - [x] `border_style` (Minimal) - SolidWindow | Minimal | AutoHide | SystemDefault; F12 cycles; labels "Solid window / Minimal / Auto hide / OS default" `config.rs:171`, `config.rs:32-57`
 - [ ] `border_width` (2.0, range 1.0..=6.0) `config.rs:172`, `ui.rs:159`
 - [ ] `bar_opacity` (0.82, range 0.30..=1.0) - top bar, toolbar, filmstrip, border alpha `config.rs:173`
 - [ ] `corner_radius` (8; menu toggles 0/8) `config.rs:174`, `ui.rs:1956-1960`
-- [ ] `dark_mode` (true), `dark_menu` (true) -> `ThemeMode` Dark/Light/Mixed via `theme_mode()`/`apply_theme_mode()` which also sets `border_color` (#3E3E46 dark/mixed, #C8C8D0 light) `config.rs:175-176`, `config.rs:362-388`
+- [x] `dark_mode` (true), `dark_menu` (true) -> `ThemeMode` Dark/Light/Mixed via `theme_mode()`/`apply_theme_mode()` which also sets `border_color` (#3E3E46 dark/mixed, #C8C8D0 light) `config.rs:175-176`, `config.rs:362-388`
 - [x] `border_color` ([0x3e,0x3e,0x46,0xff]); legacy #272727 is lifted to (0x4a,0x50,0x5c) at draw time `config.rs:177`, `ui.rs:199-211`
 - [x] `background` (Black) - Black | White | Transparent | Custom([r,g,b,a]); `to_rgba()` black/white/(0,0,0,0)/custom `config.rs:6-29`
 - [ ] `remember_bg` (true), `remember_position` (false), `remember_size` (false), `remember_fullscreen` (false) `config.rs:179-182`
@@ -88,7 +88,7 @@ I/O and prompts
 - [ ] `last_directory` ("") - set on open, used as initial dialog dir `config.rs:224`
 - [ ] `never_ask_trash`, `never_ask_perm_delete` (false) - suppress delete prompts `config.rs:225-226`
 - [ ] `active_keymap_path` (None) - keymap auto-loaded at start `config.rs:227`, `app.rs:238-242`
-- [ ] Config editor window edits raw JSON, "Apply & Save" / "Reset to Defaults" `ui.rs:2830-2866`
+- [x] Config editor window edits raw JSON, "Apply & Save" / "Reset to Defaults" `ui.rs:2830-2866`
 - [ ] `ColorAdjustments` (12 fields, defaults brightness 0, contrast 0, saturation 1, hue 0, gamma 1, temperature 0, tint 0, red/green/blue 0, opacity 0, negative false), `is_identity()` eps 1e-5 `config.rs:66-116` `[AGNOSTIC]`
 
 ## 3. Keyboard shortcuts (all dispatched through `execute_key_combo`, `app.rs:1653-1923`)
@@ -239,10 +239,10 @@ EXIF window `ui.rs:2329-2368` `[EGUI]`
 Keymap editor `ui.rs:2370-2488` `[EGUI]`
 - [ ] Presets (replace all entries): Disable Space, Exit by Escape (Alt+F4 -> Escape), Simplify Ctrl (20 Ctrl+X -> X pairs)
 - [ ] Record Remap (two-step: "Press ORIGINAL key..." then "Press NEW key..."), Delete Selected, Clear All, Save..., Open... (dialogs rooted at `keymaps/`; save/open sets `active_keymap_path`)
-- [ ] List of `from -> to` rows, selectable
+- [x] List of `from -> to` rows, selectable
 
 Macro window `ui.rs:2490-2567` `[EGUI]`
-- [ ] Record Keys / Stop Recording; Add Delay (+ ms DragValue, default 200); Loop Start; Loop End (+ xN DragValue, default 1; 0 = repeat files.len() times); presets "Rotate Right + Save + Next" and "Rotate Left + Save + Next"; Run / Stop Run; Clear; Save... / Open... (rooted at `macro/`); numbered step list
+- [x] Record Keys / Stop Recording; Add Delay (+ ms DragValue, default 200); Loop Start; Loop End (+ xN DragValue, default 1; 0 = repeat files.len() times); presets "Rotate Right + Save + Next" and "Rotate Left + Save + Next"; Run / Stop Run; Clear; Save... / Open... (rooted at `macro/`); numbered step list
 
 GIF maker window `ui.rs:2569-2601` `[EGUI]`
 - [x] Shows loaded count; Frame delay 20..5000 ms (default 200); Max width (1280) / Max height (720); Infinite loop; status line; "Create GIF..." (save dialog `animation.gif`) / Close `app.rs:1925-1952`
@@ -333,12 +333,12 @@ Edits (all operate on `base_rgba`, mark `dirty`)
 
 ## 9. Key remapping and macros (logic) `[AGNOSTIC]` except `KeyCombo::from_egui`
 
-- [ ] `KeyCombo {ctrl, alt, shift, key:String}`, display "Ctrl + Alt + Shift + Key", key "None" -> "None" `keymap.rs:7-42`
-- [ ] `KeyRemap::remap`: pressed matches a `to` -> returns its `from`; else matches a `from` -> suppressed (`None`); else unchanged; indexed by display string `keymap.rs:112-129`, `keymap.rs:82-91`
-- [ ] Persist as JSON array of `KeyMapEntry {from,to,tag}` `keymap.rs:93-110`
-- [ ] Presets `keymap.rs:131-208`
-- [ ] `MacroStep` {Key, DelayMs, LoopStart, LoopEnd(n)}; JSON persistence; runner with `pc`, `loop_stack`, `wait_until` `macro_script.rs:1-60`; runner executes one step per frame, honouring delay, `LoopEnd(0)` = repeat file-count times `app.rs:1954-1996`
-- [ ] Presets: "Rotate Right + Save + Next" (loop: Ctrl+Right, Ctrl+S, Right, 100 ms, LoopEnd 1) and Left variant (note: still steps Right) `macro_script.rs:62-112`
+- [x] `KeyCombo {ctrl, alt, shift, key:String}`, display "Ctrl + Alt + Shift + Key", key "None" -> "None" `keymap.rs:7-42`
+- [x] `KeyRemap::remap`: pressed matches a `to` -> returns its `from`; else matches a `from` -> suppressed (`None`); else unchanged; indexed by display string `keymap.rs:112-129`, `keymap.rs:82-91`
+- [x] Persist as JSON array of `KeyMapEntry {from,to,tag}` `keymap.rs:93-110`
+- [x] Presets `keymap.rs:131-208`
+- [x] `MacroStep` {Key, DelayMs, LoopStart, LoopEnd(n)}; JSON persistence; runner with `pc`, `loop_stack`, `wait_until` `macro_script.rs:1-60`; runner executes one step per frame, honouring delay, `LoopEnd(0)` = repeat file-count times `app.rs:1954-1996`
+- [x] Presets: "Rotate Right + Save + Next" (loop: Ctrl+Right, Ctrl+S, Right, 100 ms, LoopEnd 1) and Left variant (note: still steps Right) `macro_script.rs:62-112`
 
 ## 10. Window / overlay / ghost / click-through / always-on-top behaviour
 
