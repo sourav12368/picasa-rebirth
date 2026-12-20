@@ -26,7 +26,16 @@ icons!(
     "x",
     "copy-simple",
     "moon",
-    "sun"
+    "sun",
+    "caret-down",
+    "caret-right",
+    "magnifying-glass",
+    "x-circle",
+    "plus",
+    "check-circle",
+    "squares-four",
+    "rows",
+    "arrows-down-up"
 );
 
 impl AssetSource for Assets {

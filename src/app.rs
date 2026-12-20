@@ -35,6 +35,7 @@ pub struct Photos {
     pub config: AppConfig,
     pub focus: FocusHandle,
     pub input: Option<PathBuf>,
+    pub library: crate::library::Library,
     pub sidebar: bool,
     pub starred: bool,
     pub menu: Option<Menu>,
@@ -50,7 +51,8 @@ impl Photos {
     ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        Self {
+        let mut app = Self {
+            library: Default::default(),
             config,
             focus,
             input,
@@ -58,7 +60,9 @@ impl Photos {
             starred: false,
             menu: None,
             message: None,
-        }
+        };
+        app.import(app.input.clone().into_iter().collect(), cx);
+        app
     }
 
     pub fn toggle_theme(&mut self, cx: &mut Context<Self>) {
@@ -79,7 +83,7 @@ impl Photos {
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: !folder,
             directories: folder,
-            multiple: false,
+            multiple: true,
             prompt: Some(if folder { "Add Folder" } else { "Open Image" }.into()),
         });
         cx.spawn(async move |this, cx| {
@@ -87,8 +91,7 @@ impl Photos {
             this.update(cx, |s, cx| {
                 match result {
                     Ok(Ok(Some(paths))) => {
-                        s.input = paths.into_iter().next();
-                        s.message = None;
+                        s.import(paths, cx);
                     }
                     Ok(Ok(None)) => return,
                     _ => {

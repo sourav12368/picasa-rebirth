@@ -167,6 +167,9 @@ impl Default for ToolbarConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
+    pub library_roots: Vec<PathBuf>,
+    pub stars: std::collections::BTreeSet<PathBuf>,
+    pub library_edge: u16,
     pub block_config_save: bool,
     pub border_style: BorderStyle,
     pub border_width: f32,
@@ -231,6 +234,9 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            library_roots: Vec::new(),
+            stars: Default::default(),
+            library_edge: 160,
             block_config_save: false,
             border_style: BorderStyle::Minimal,
             border_width: 2.0,

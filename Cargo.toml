@@ -21,7 +21,7 @@ kamadak-exif = "0.6"
 gif = "0.13"
 directories = "6"
 rand = "0.9"
-chrono = "0.4"
+time = "0.3"
 raw-window-handle = "0.6"
 anyhow = "1"
 [target.'cfg(windows)'.dependencies]

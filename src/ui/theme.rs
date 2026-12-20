@@ -41,6 +41,9 @@ impl Theme {
             }
         }
     }
+    pub fn star() -> Rgba {
+        rgb(0xffb300)
+    }
     pub fn accent() -> Rgba {
         rgb(0x1976d2)
     }

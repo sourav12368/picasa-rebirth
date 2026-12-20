@@ -289,11 +289,11 @@ Logo `ui.rs:2958-3013` `[EGUI]`
 ## 8. Image pipeline, formats, editing (`image_ops.rs`, `effects.rs`, `app.rs`)
 
 Formats
-- [ ] Readable extensions (`STANDARD_EXTS`): jpg jpeg jpe jif jfif jfi png bmp gif tif tiff ico webp pnm tga dds hdr qoi `image_ops.rs:13-16` `[AGNOSTIC]`
+- [x] Readable extensions (`STANDARD_EXTS`): jpg jpeg jpe jif jfif jfi png bmp gif tif tiff ico webp pnm tga dds hdr qoi `image_ops.rs:13-16` `[AGNOSTIC]`
 - [ ] NOT implemented despite MECHANICS.md / README claims: heic heif avif wmp and RAW (3fr arw kdc dng erf fff mrw nef orf pef raf raw rw2 srw cr2 cr3 nrw) - gap to decide on `MECHANICS.md:114-116`
 - [ ] Animated GIF and animated WebP decode to frames; others single frame `image_ops.rs:271-345`
 - [ ] Save formats via dialog filters: PNG, JPEG (quality), BMP, TIFF, GIF; JPEG converts to RGB `image_ops.rs:347-365`, `app.rs:1172-1177`
-- [ ] Natural sort (`natural_cmp`, Explorer-like, case-insensitive, leading-zero aware) and plain sort `image_ops.rs:29-96` `[AGNOSTIC]`
+- [x] Natural sort (`natural_cmp`, Explorer-like, case-insensitive, leading-zero aware) and plain sort `image_ops.rs:29-96` `[AGNOSTIC]`
 - [ ] Folder scan, optional recursion `image_ops.rs:83-112`
 - [ ] `RingIndex`: current/step/peek, infinite loop, random shuffled order with current first `image_ops.rs:114-244` `[AGNOSTIC]`
 - [ ] Open path: folder -> list, index 0; file -> siblings in parent folder (non-recursive), selects file (inserts if unsupported) `app.rs:411-433`
