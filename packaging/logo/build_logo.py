@@ -13,7 +13,7 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# name: (hex, ) in swirl order. Hex values are OKLCH-balanced (see docs/rebuild/LOGO.md).
+# name: (hex, ) in swirl order. Hex values are OKLCH-balanced (see docs/development/LOGO.md).
 COLOURS = ["#1EC6D6", "#4C85FF", "#E263BC", "#76DB58", "#FFB21F"]
 
 # Full mark: petals overlap slightly (lens tint). Small mark: open aperture, no overlap.

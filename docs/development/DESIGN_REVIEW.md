@@ -1,6 +1,6 @@
-# Gemini design review, 2026-12-20
+# External design review, 2026-12-20
 
-**Inspected:** [DESIGN.md](DESIGN.md) (632 lines), [SCREENS.md](SCREENS.md) (287), [LOGO.md](LOGO.md) (87), [HANDOVER.md](HANDOVER.md) §2, and [preview.png](../../packaging/logo/png/preview.png). **Not inspected:** `build_logo.py`, SVGs/icons, `PARITY.md`, `ARCHITECTURE.md`, `FEATURES.md`, `spike-blur.png`, or source code. Owner decisions in HANDOVER §2 are preserved.
+**Inspected:** [DESIGN.md](DESIGN.md) (632 lines), [SCREENS.md](SCREENS.md) (287), [LOGO.md](LOGO.md) (87), and [preview.png](../../packaging/logo/png/preview.png). **Not inspected:** `build_logo.py`, SVGs/icons, `PARITY.md`, `ARCHITECTURE.md`, `FEATURES.md`, `spike-blur.png`, or source code.
 
 ### P1 — Fix before build
 1. **Geometry collisions**

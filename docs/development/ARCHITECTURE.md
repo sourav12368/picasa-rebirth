@@ -71,7 +71,7 @@ None planned. Stage 8 drops are listed in PARITY.md.
 Each stage must pass a Windows PowerShell release build with the environment in GPUI_NOTES,
 launch, produce and visually verify a fresh --screenshot PNG under checks/stage-N/, run relevant
 tests, tick only exercised requirements, and commit on gpui-rebuild. Keep each stage runnable.
-Use one worker per stage and review its diff and evidence before proceeding.
+Review each stage's diff and evidence before proceeding.
 
 | Stage | Files | Additional acceptance |
 | --- | --- | --- |

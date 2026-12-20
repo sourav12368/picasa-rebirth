@@ -150,4 +150,4 @@ Rename during the GPUI port, since the product name is Picasa Rebirth.
 - Duplicate paths to merge: 8.
 - Oversized functions to split: 7.
 
-Re-run `cargo check` and `cargo clippy -- -W dead_code -W unused` after each deletion batch. The Windows build needs the MSVC setup in `docs/rebuild/BRIEF.md`, not Git Bash.
+Re-run `cargo check` and `cargo clippy -- -W dead_code -W unused` after each deletion batch. The Windows build needs the MSVC setup in `BRIEF.md`, not Git Bash.

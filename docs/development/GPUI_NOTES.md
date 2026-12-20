@@ -1,6 +1,6 @@
 # GPUI 0.3.0 Windows spike
 
-The runnable source is in the sibling checkout `C:\Users\skpso\picasa-gpui-spike`.
+The runnable spike source was a separate scratch project and is not part of this repository.
 Paths below refer to that checkout unless a crate version is given. The examples
 exercise APIs separately. They use generated JPEGs and prototype dimensions.
 Use DESIGN.md for the shipping components.

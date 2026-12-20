@@ -626,7 +626,7 @@ hairline sliders in Tuning; (5) the frosted pill that vanishes when you stop mov
 
 ---
 
-## 10. Implementation checklist for the UI workers
+## 10. Implementation checklist for the UI
 1. `ui/theme.rs` (tokens above, `Global`), `ui/fonts.rs` (family resolution), `ui/icons.rs` (enum + embedded SVGs + test), `ui/motion.rs` (easing + spring).
 2. Window setup per section 3/5.6 behind a `platform_chrome()` helper; one place for per-OS differences (`cfg!`).
 3. Build components in this order: Button/IconButton, Segmented, Slider, Toggle, SearchField, Menu/Popover, Sheet, Tooltip, Toast, then Sidebar, Toolbar, Grid cell + sticky header, Tray, Viewer pill + filmstrip, Edit panel, Settings.
