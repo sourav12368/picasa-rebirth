@@ -47,11 +47,12 @@ pub fn open_url(url: &str) {
     }
     #[cfg(target_os = "windows")]
     {
-        let _ = Command::new("cmd").args(["/C", "start", url]).spawn();
+        let _ = Command::new("rundll32").args(["url.dll,FileProtocolHandler",url]).spawn();
     }
 }
 
 pub fn set_desktop_wallpaper(path: &Path) -> Result<(), String> {
+    #[cfg(not(windows))]
     let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     #[cfg(target_os = "macos")]
     {
@@ -89,7 +90,15 @@ pub fn set_desktop_wallpaper(path: &Path) -> Result<(), String> {
             _ => Err("Could not set GNOME/Ubuntu wallpaper via gsettings".into()),
         }
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW,SPI_SETDESKWALLPAPER,SPIF_UPDATEINIFILE,SPIF_SENDCHANGE};
+        let mut wide:Vec<_>=path.as_os_str().encode_wide().chain([0]).collect();
+        // The OS consumes this null-terminated filename during the synchronous call.
+        unsafe{SystemParametersInfoW(SPI_SETDESKWALLPAPER,0,Some(wide.as_mut_ptr().cast()),SPIF_UPDATEINIFILE | SPIF_SENDCHANGE)}.map_err(|e|e.to_string())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux",windows)))]
     {
         let _ = abs;
         Err("Wallpaper setting not supported on this OS".into())
@@ -109,7 +118,12 @@ pub fn print_image_file(path: &Path) -> Result<(), String> {
             Err("Printer command `lpr` failed (is a default printer configured?)".into())
         }
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(windows)]
+    {
+        let status=Command::new("mspaint.exe").arg("/p").arg(path).status().map_err(|e|e.to_string())?;
+        if status.success(){Ok(())}else{Err("Windows printing failed".into())}
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux",windows)))]
     {
         let _ = path;
         Err("Printing via lpr is only available on macOS and Linux".into())
@@ -654,7 +668,7 @@ pub fn clear_macos_topmost_window() {
 
 /// Enables or disables native click-through screen control handover so clicks go directly
 /// to the app underneath (e.g. YouTube fullscreen) while Picasa Rebirth floats above.
-pub fn set_click_through_passthrough(frame: &eframe::Frame, enable: bool) {
+pub fn set_click_through_passthrough(frame: &gpui::Window, enable: bool) {
     #[cfg(target_os = "macos")]
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -668,7 +682,7 @@ pub fn set_click_through_passthrough(frame: &eframe::Frame, enable: bool) {
             fn objc_msgSend();
         }
 
-        if let Ok(handle) = frame.window_handle() {
+        if let Ok(handle) = HasWindowHandle::window_handle(frame) {
             if let RawWindowHandle::AppKit(appkit) = handle.as_raw() {
                 let ns_view = appkit.ns_view.as_ptr();
                 if !ns_view.is_null() {
@@ -729,7 +743,7 @@ pub fn set_click_through_passthrough(frame: &eframe::Frame, enable: bool) {
             .unwrap_or(0);
         WIN_PASSTHROUGH.store(enable, Ordering::SeqCst);
         WIN_ARM_AT.store(if enable { now + 180 } else { 0 }, Ordering::SeqCst);
-        if let Ok(handle) = frame.window_handle() {
+        if let Ok(handle) = HasWindowHandle::window_handle(frame) {
             if let RawWindowHandle::Win32(w) = handle.as_raw() {
                 let hwnd = w.hwnd.get() as *mut c_void;
                 unsafe {
@@ -785,7 +799,7 @@ pub fn poll_passthrough_return() -> bool {
 /// Also configures native window transparency (`setOpaque: NO`, clearColor, CALayer non-opaque,
 /// no shadow, hardware WindowServer alphaValue) and runs a main-RunLoop keep-on-top watchdog.
 pub fn apply_always_on_top_over_fullscreen(
-    frame: &eframe::Frame,
+    frame: &gpui::Window,
     always_on_top: bool,
     native_fullscreen: bool,
     transparent_window: bool,
@@ -805,7 +819,7 @@ pub fn apply_always_on_top_over_fullscreen(
             fn objc_msgSend();
         }
 
-        let Ok(handle) = frame.window_handle() else {
+        let Ok(handle) = HasWindowHandle::window_handle(frame) else {
             return;
         };
         let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
@@ -849,7 +863,7 @@ pub fn apply_always_on_top_over_fullscreen(
         if !always_on_top || native_fullscreen || !reorder {
             return;
         }
-        let Ok(handle) = frame.window_handle() else {
+        let Ok(handle) = HasWindowHandle::window_handle(frame) else {
             return;
         };
         let win_id = match handle.as_raw() {
@@ -873,7 +887,7 @@ pub fn apply_always_on_top_over_fullscreen(
         if !reorder && always_on_top {
             return;
         }
-        let Ok(handle) = frame.window_handle() else {
+        let Ok(handle) = HasWindowHandle::window_handle(frame) else {
             return;
         };
         let RawWindowHandle::Win32(win32) = handle.as_raw() else {
@@ -924,7 +938,7 @@ pub fn apply_always_on_top_over_fullscreen(
 
 /// Expands window to full active screen bounds WITHOUT creating an opaque macOS Fullscreen Space,
 /// so transparent overlays keep showing the video/desktop underneath.
-pub fn apply_overlay_fullscreen_bounds(frame: &eframe::Frame, enable: bool) {
+pub fn apply_overlay_fullscreen_bounds(frame: &gpui::Window, enable: bool) {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -959,7 +973,7 @@ pub fn apply_overlay_fullscreen_bounds(frame: &eframe::Frame, enable: bool) {
             fn objc_msgSend();
         }
 
-        let Ok(handle) = frame.window_handle() else {
+        let Ok(handle) = HasWindowHandle::window_handle(frame) else {
             return;
         };
         let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {

@@ -318,6 +318,9 @@ impl Library {
 }
 impl Photos {
     pub fn import(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if !self.can_leave() {
+            return;
+        }
         self.menu = None;
         self.input = paths.first().cloned();
         let files = !paths.is_empty() && paths.iter().all(|p| !p.is_dir());
@@ -329,6 +332,9 @@ impl Photos {
         if files && (self.library.total > 0 || self.library.scanning) {
             return;
         }
+        self.scan_roots(paths, cx);
+    }
+    pub fn scan_roots(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let mut roots = self.config.library_roots.clone();
         for p in paths {
             let p = std::path::absolute(&p).unwrap_or(p);
@@ -336,9 +342,7 @@ impl Photos {
                 roots.push(p)
             }
         }
-        if roots.is_empty() {
-            return;
-        }
+
         self.library.generation += 1;
         let generation = self.library.generation;
         self.library.scanning = true;

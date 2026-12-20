@@ -101,6 +101,7 @@ fn collect_recursive(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) {
     };
     for entry in entries.flatten() {
         let p = entry.path();
+        if p.is_symlink(){continue}
         if p.is_dir() {
             if recursive {
                 collect_recursive(&p, true, out);

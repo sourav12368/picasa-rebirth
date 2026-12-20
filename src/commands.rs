@@ -4,6 +4,7 @@ use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
+    File(crate::files::Action),
     Edit,
     Library,
     Step(isize),
@@ -31,6 +32,9 @@ pub enum Command {
 impl Command {
     pub fn from_key(k: &KeyCombo) -> Option<Self> {
         use Command::*;
+        if let Some(a) = crate::files::Action::key(k) {
+            return Some(File(a));
+        }
         let key = k.key.as_str();
         Some(match (key, k.ctrl, k.alt, k.shift) {
             ("Left" | "R", false, false, false) => Step(-1),
@@ -79,6 +83,13 @@ impl Command {
 impl Photos {
     pub fn dispatch(&mut self, cmd: Command, w: &mut Window, cx: &mut Context<Self>) {
         use Command::*;
+        if let File(a) = cmd {
+            self.file_action(a, cx);
+            return;
+        }
+        if matches!(cmd, Library | Reload | Slide(Some(true))) && !self.can_leave() {
+            return;
+        }
         if matches!(cmd, Frame(_) | Animate | Slide(_)) {
             if self.edit.open {
                 self.edit_done()
@@ -112,7 +123,7 @@ impl Photos {
             v.menu = false
         }
         match cmd {
-            Edit => unreachable!(),
+            Edit | File(_) => unreachable!(),
             Library => self.return_library(cx),
             Open => self.choose(false, cx),
             Step(d) => self.navigate(d, cx),
@@ -167,7 +178,9 @@ impl Photos {
             More => v.menu = !v.menu,
             Escape => {
                 if self.config.exit_by_escape {
-                    w.remove_window()
+                    if self.can_leave() {
+                        w.remove_window()
+                    }
                 } else if v.menu {
                     v.menu = false
                 } else if self.config.show_info_bar {

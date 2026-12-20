@@ -5,9 +5,12 @@ mod commands;
 mod config;
 mod edit;
 mod effects;
+mod files;
 mod image_ops;
 mod keymap;
 mod library;
+mod metadata;
+mod platform;
 mod ui;
 mod viewer;
 

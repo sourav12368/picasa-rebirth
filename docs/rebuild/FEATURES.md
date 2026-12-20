@@ -121,22 +121,22 @@ Editing
 - [ ] Alt+Left / Alt+Right: free-rotate -0.5 / +0.5 deg per press; releasing Alt resets the free-rotate base `app.rs:1672-1673`, `app.rs:1683-1684`, `ui.rs:552-566`
 - [x] Ctrl+A: select visible image area as crop `app.rs:1759`
 - [x] Enter: apply crop `app.rs:1835`
-- [ ] Delete: with selection -> fill selection with background; otherwise request delete to trash; Shift+Delete -> permanent `app.rs:1836-1842`
+- [x] Delete: with selection -> fill selection with background; otherwise request delete to trash; Shift+Delete -> permanent `app.rs:1836-1842`
 - [x] Insert: inpaint selection from edges `app.rs:1843`
-- [ ] Ctrl+C copy, Ctrl+X cut (copy then delete selection), Ctrl+V paste `app.rs:1768-1773`
+- [x] Ctrl+C copy, Ctrl+X cut (copy then delete selection), Ctrl+V paste `app.rs:1768-1773`
 - [x] Ctrl+N: noise removal (shader2, smooth 1.2) `app.rs:1811`
 - [x] Ctrl+R: toggle resize dialog `app.rs:1825`
 - [ ] Ctrl+Q: reset colour adjustments (stores redo); Ctrl+W: redo colour `app.rs:1823-1824`
 - [ ] Ctrl+Z: reset all (reload image, clear colour/crop/free-rotate) `app.rs:1834`
 
 Files and system
-- [ ] Ctrl+O open dialog `app.rs:1812`; Ctrl+S save `app.rs:1828`; Ctrl+Alt+S save as `app.rs:1826`; Ctrl+Shift+S save selection as `app.rs:1827`
+- [x] Ctrl+O open dialog `app.rs:1812`; Ctrl+S save `app.rs:1828`; Ctrl+Alt+S save as `app.rs:1826`; Ctrl+Shift+S save selection as `app.rs:1827`
 - [ ] Ctrl+E open with; Ctrl+F show in folder; Ctrl+B set wallpaper `app.rs:1778-1787`, `app.rs:1760-1767`
 - [ ] F2 rename; Shift+F2 config editor; Ctrl+F2 open config folder (reveals config file) `app.rs:1850-1866`
 - [ ] Ctrl+T config editor `app.rs:1829-1833`
-- [ ] Ctrl+I toggle EXIF window; Shift+I open GPS in Google Maps (toast "No GPS metadata in this image" if none) `app.rs:1799-1808`
+- [x] Ctrl+I toggle EXIF window; Shift+I open GPS in Google Maps (toast "No GPS metadata in this image" if none) `app.rs:1799-1808`
 - [ ] Ctrl+P toggle print preview; Shift+P send straight to `lpr` `app.rs:1813-1822`
-- [ ] Ctrl+G: GIF maker; Shift+G: toggle animation playback of current animated image `app.rs:1788-1798`
+- [x] Ctrl+G: GIF maker; Shift+G: toggle animation playback of current animated image `app.rs:1788-1798`
 - [ ] Ctrl+K keymap editor; Ctrl+M macro window `app.rs:1809-1810`
 - [ ] F1 help; Ctrl+F1 about/release notes `app.rs:1848-1849`
 
@@ -177,8 +177,8 @@ Window/overlay
 Panel: min width 256, radius 12, position clamped to window (260 x 450 margin) `ui.rs:1677-1703`; header logo + "Picasa Rebirth - Community" `ui.rs:1704-1710`; rows via `menu_row(label, shortcut)` 24 px high `ui.rs:2903-2935`.
 
 - [ ] Copy to clipboard (Ctrl+C); Paste clipboard (Ctrl+V) `ui.rs:1712-1719`
-- [ ] Open (Ctrl+O); Save (Ctrl+S); Save as (Ctrl+Alt+S) `ui.rs:1721-1732`
-- [ ] Save selection as (PNG) (Ctrl+Shift+S) - only when a selection exists `ui.rs:1733-1738`
+- [x] Open (Ctrl+O); Save (Ctrl+S); Save as (Ctrl+Alt+S) `ui.rs:1721-1732`
+- [x] Save selection as (PNG) (Ctrl+Shift+S) - only when a selection exists `ui.rs:1733-1738`
 - [ ] Open with (Ctrl+E); Show in folder (Ctrl+F); Use as wallpaper (Ctrl+B, silent on error); Delete (Del / Shift+Del; always trash) `ui.rs:1739-1760`
 - [ ] Submenu "Crop selection (Enter)": Apply crop; Select window area (Ctrl+A); Clear selection (Esc, only with selection); 18 aspect presets (`CROP_PRESETS`, `ui.rs:18-37`): Crop free, 16:9, 14:8.5 Legal Landscape, 16:10, 17:11 Ledger, 3:2, 17:10 A4 Landscape, 4:3, 11:8.5 Letter Landscape, 1:1, 8.5:11 Letter Portrait, 3:4, 10:17 A4 Portrait, 2:3, 11:17 Tabloid, 10:16, 8.5:14 Legal Portrait, 9:16 (sets `crop_aspect` then selects window area) `ui.rs:1763-1784`
 - [ ] Submenu "Rotate image": Left, Right, Mirror horizontal, Mirror vertical, free-rotate slider -45..45 deg `ui.rs:1786-1812`
@@ -234,7 +234,7 @@ Resize window `ui.rs:2268-2327` `[EGUI]`
 - [ ] Shows current size; Lock aspect ratio; W and H text fields linked by aspect; percent slider 10..200; Ok (Ctrl+R) / Cancel; Lanczos3 `app.rs:1106-1125`, `image_ops.rs:639-641`; errors "Invalid width value" / "Invalid height value" / "Invalid dimensions"
 
 EXIF window `ui.rs:2329-2368` `[EGUI]`
-- [ ] "View on Google Maps (Shift+I)" (only if GPS), "Copy text" (clipboard `key: value\n`), striped scroll grid of entries
+- [x] "View on Google Maps (Shift+I)" (only if GPS), "Copy text" (clipboard `key: value\n`), striped scroll grid of entries
 
 Keymap editor `ui.rs:2370-2488` `[EGUI]`
 - [ ] Presets (replace all entries): Disable Space, Exit by Escape (Alt+F4 -> Escape), Simplify Ctrl (20 Ctrl+X -> X pairs)
@@ -245,16 +245,16 @@ Macro window `ui.rs:2490-2567` `[EGUI]`
 - [ ] Record Keys / Stop Recording; Add Delay (+ ms DragValue, default 200); Loop Start; Loop End (+ xN DragValue, default 1; 0 = repeat files.len() times); presets "Rotate Right + Save + Next" and "Rotate Left + Save + Next"; Run / Stop Run; Clear; Save... / Open... (rooted at `macro/`); numbered step list
 
 GIF maker window `ui.rs:2569-2601` `[EGUI]`
-- [ ] Shows loaded count; Frame delay 20..5000 ms (default 200); Max width (1280) / Max height (720); Infinite loop; status line; "Create GIF..." (save dialog `animation.gif`) / Close `app.rs:1925-1952`
+- [x] Shows loaded count; Frame delay 20..5000 ms (default 200); Max width (1280) / Max height (720); Infinite loop; status line; "Create GIF..." (save dialog `animation.gif`) / Close `app.rs:1925-1952`
 
 Print preview `ui.rs:2603-2709` `[EGUI]`
-- [ ] Paper A4/Letter, Landscape, Center H, Center V, Rotate (+90 deg cycle), Margin 0..50 mm, Scale 10..200 %; 260 px page canvas; "Print (OS Printer)" (lpr), "Save Print Layout PNG..." (saves full rendered image, not the layout), "Default" `app.rs:36-61`
+- [x] Paper A4/Letter, Landscape, Center H, Center V, Rotate (+90 deg cycle), Margin 0..50 mm, Scale 10..200 %; 260 px page canvas; "Print (OS Printer)" (lpr), "Save Print Layout PNG..." (saves full rendered image, not the layout), "Default" `app.rs:36-61`
 
 Rename `ui.rs:2711-2737`, `app.rs:1359-1384`
-- [ ] F2 text field prefilled with file name; Enter or Ok applies; extension is re-appended if the new name has none; file moved on disk; reloads
+- [x] F2 text field prefilled with file name; Enter or Ok applies; extension is re-appended if the new name has none; file moved on disk; reloads
 
 Delete prompt `ui.rs:2739-2766`, `app.rs:1314-1357`
-- [ ] "Are you sure you want to move image to the Trash?" / "...remove image permanently?"; "Never show this question again" checkbox (stored per kind); Yes / No; trash via `trash` crate, permanent via `fs::remove_file`; after delete, selects same index clamped, toast "Moved to Trash" / "Deleted permanently"
+- [x] "Are you sure you want to move image to the Trash?" / "...remove image permanently?"; "Never show this question again" checkbox (stored per kind); Yes / No; trash via `trash` crate, permanent via `fs::remove_file`; after delete, selects same index clamped, toast "Moved to Trash" / "Deleted permanently"
 
 Help window `ui.rs:2769-2806`, About window `ui.rs:2808-2828`, Config editor `ui.rs:2830-2866`
 - [ ] Help text (mouse, background removal, shortcuts) is static strings to be preserved/updated
@@ -292,7 +292,7 @@ Formats
 - [x] Readable extensions (`STANDARD_EXTS`): jpg jpeg jpe jif jfif jfi png bmp gif tif tiff ico webp pnm tga dds hdr qoi `image_ops.rs:13-16` `[AGNOSTIC]`
 - [ ] NOT implemented despite MECHANICS.md / README claims: heic heif avif wmp and RAW (3fr arw kdc dng erf fff mrw nef orf pef raf raw rw2 srw cr2 cr3 nrw) - gap to decide on `MECHANICS.md:114-116`
 - [x] Animated GIF and animated WebP decode to frames; others single frame `image_ops.rs:271-345`
-- [ ] Save formats via dialog filters: PNG, JPEG (quality), BMP, TIFF, GIF; JPEG converts to RGB `image_ops.rs:347-365`, `app.rs:1172-1177`
+- [x] Save formats via dialog filters: PNG, JPEG (quality), BMP, TIFF, GIF; JPEG converts to RGB `image_ops.rs:347-365`, `app.rs:1172-1177`
 - [x] Natural sort (`natural_cmp`, Explorer-like, case-insensitive, leading-zero aware) and plain sort `image_ops.rs:29-96` `[AGNOSTIC]`
 - [ ] Folder scan, optional recursion `image_ops.rs:83-112`
 - [x] `RingIndex`: current/step/peek, infinite loop, random shuffled order with current first `image_ops.rs:114-244` `[AGNOSTIC]`
@@ -303,7 +303,7 @@ Formats
 Loading and caches
 - [ ] Preload worker: prefetches deltas [+1,-1,+2,+3,-2], keeps 4, drops others; disabled with <=1 file or screenshot `app.rs:464-489`, `app.rs:258-267`
 - [ ] Thumbnail worker pool: `clamp(cores/4, 2, 4)` threads sharing a channel; max 4 uploads per frame `app.rs:269-296`, `app.rs:501-519`
-- [ ] Metadata read on every load, resize fields and caption reset `app.rs:559-565`
+- [x] Metadata read on every load, resize fields and caption reset `app.rs:559-565`
 - [ ] Load failure -> toast with error `app.rs:573-575`
 
 Edits (all operate on `base_rgba`, mark `dirty`)
@@ -319,17 +319,17 @@ Edits (all operate on `base_rgba`, mark `dirty`)
 - [x] Colour-key remover: collects distinct colours in `remover_size` box, replaces all matching pixels image-wide `image_ops.rs:400-436`
 - [ ] Auto-remove background: flood fill from border pixels within `bg_tolerance` (default 18, per-channel) of any corner colour; sets background Transparent; forces PNG; toast variants `image_ops.rs:445-523`, `app.rs:1489-1505`
 - [ ] Sample pixel as background -> `Custom` `app.rs:1507-1515`
-- [ ] Transparent-aware: `image_has_transparency` `image_ops.rs:439-441`
+- [x] Transparent-aware: `image_has_transparency` `image_ops.rs:439-441`
 - [x] Resize (Lanczos3) `image_ops.rs:639-641`
 - [ ] Reset all / reset colour with redo slot `app.rs:949-971`
-- [ ] Save: renders colour pipeline into output; Save As reopens target; forces PNG prompt if transparent and current format has no alpha (png/tif/tiff/gif ok); default name `stem + default_save_format` (or ".png" when transparent); jpg -> png extension swap when transparent; toasts "Saved ..." / "Save failed: ..." `app.rs:1147-1231`
-- [ ] Save selection: crops rendered image first `app.rs:1151-1160`
-- [ ] Clipboard copy (selection or whole, rendered, via `arboard` image) / cut / paste: paste into selection resizes+alpha-composites; otherwise becomes a temp "pasted image" `app.rs:1233-1312`
-- [ ] GIF maker: scale to fit max_w/max_h (aspect kept, based on first frame), Triangle resize to common size, `gif` encoder, speed 10, delay `max(20ms)/10` centiseconds, optional infinite repeat `image_ops.rs:719-766`
-- [ ] EXIF: `ImageMetadata` (file_name, size, WxH, date_taken `YYYY-MM-DD`, time_taken, GPS decimal, entries list: Filename, Path, Pixel dimensions, File size, GPS Coordinates, then every EXIF field) `metadata.rs:30-87` `[AGNOSTIC]`
-- [ ] `format_file_size` B / KB (1 dp) / MB (2 dp) / GB (2 dp) `metadata.rs:18-28` `[AGNOSTIC]`
-- [ ] GPS DMS -> decimal with S/W sign `metadata.rs:89-122`
-- [ ] Google Maps URL `https://www.google.com/maps/search/?api=1&query={lat},{lon}` `app.rs:1802-1804`
+- [x] Save: renders colour pipeline into output; Save As reopens target; forces PNG prompt if transparent and current format has no alpha (png/tif/tiff/gif ok); default name `stem + default_save_format` (or ".png" when transparent); jpg -> png extension swap when transparent; toasts "Saved ..." / "Save failed: ..." `app.rs:1147-1231`
+- [x] Save selection: crops rendered image first `app.rs:1151-1160`
+- [x] Clipboard copy (selection or whole, rendered, via `arboard` image) / cut / paste: paste into selection resizes+alpha-composites; otherwise becomes a temp "pasted image" `app.rs:1233-1312`
+- [x] GIF maker: scale to fit max_w/max_h (aspect kept, based on first frame), Triangle resize to common size, `gif` encoder, speed 10, delay `max(20ms)/10` centiseconds, optional infinite repeat `image_ops.rs:719-766`
+- [x] EXIF: `ImageMetadata` (file_name, size, WxH, date_taken `YYYY-MM-DD`, time_taken, GPS decimal, entries list: Filename, Path, Pixel dimensions, File size, GPS Coordinates, then every EXIF field) `metadata.rs:30-87` `[AGNOSTIC]`
+- [x] `format_file_size` B / KB (1 dp) / MB (2 dp) / GB (2 dp) `metadata.rs:18-28` `[AGNOSTIC]`
+- [x] GPS DMS -> decimal with S/W sign `metadata.rs:89-122`
+- [x] Google Maps URL `https://www.google.com/maps/search/?api=1&query={lat},{lon}` `app.rs:1802-1804`
 
 ## 9. Key remapping and macros (logic) `[AGNOSTIC]` except `KeyCombo::from_egui`
 

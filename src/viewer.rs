@@ -256,7 +256,7 @@ impl Photos {
         .detach();
         cx.notify()
     }
-    fn start_viewer(&mut self, files: Vec<PathBuf>, i: usize, cx: &mut Context<Self>) {
+    pub fn start_viewer(&mut self, files: Vec<PathBuf>, i: usize, cx: &mut Context<Self>) {
         self.menu = None;
         let v = &mut self.viewer;
         v.invalidate();
@@ -273,6 +273,10 @@ impl Photos {
         self.load_current(0, cx)
     }
     pub fn navigate(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if !self.can_leave() {
+            self.viewer.slideshow = false;
+            return;
+        }
         if self.viewer.ring.step(delta).is_some() {
             self.load_current(delta, cx)
         } else {
@@ -293,6 +297,7 @@ impl Photos {
         v.error = None;
         v.loading = true;
         v.dirty = false;
+        self.tools.meta = Default::default();
         v.playing = false;
         v.menu = false;
         v.drag = None;
@@ -305,8 +310,10 @@ impl Photos {
                 .background_executor()
                 .spawn(async move {
                     let data = image_ops::load_image_from_path(&source)?;
+                    let (w, h) = data.active_image().dimensions();
+                    let meta = crate::metadata::read_metadata(&source, w, h);
                     let surface = Surface::make(data.active_image());
-                    Ok::<_, String>((data, surface))
+                    Ok::<_, String>((data, surface, meta))
                 })
                 .await;
             this.update(cx, |s, cx| {
@@ -321,7 +328,7 @@ impl Photos {
                     v.retired.push(surface)
                 }
                 match result {
-                    Ok((data, surface)) => {
+                    Ok((data, surface, meta)) => {
                         if delta != 0 && s.config.smooth_animations && !s.screenshot {
                             v.previous = v.surface.take().map(|old| {
                                 (old, Instant::now(), v.zoom, v.pan, delta.signum() as f32)
@@ -329,9 +336,11 @@ impl Photos {
                         }
                         v.playing = data.is_animated && !s.screenshot;
                         v.image = Some(data);
+                        s.tools.meta = meta;
                         v.replace(surface);
                         v.set_fit(true, s.config.stretch, false);
                         if s.screenshot {
+                            s.screenshot_dialog(cx);
                             if let Ok(tab) = std::env::var("PICASA_EDIT_TAB") {
                                 s.edit_open(match tab.as_str() {
                                     "tuning" => 1,

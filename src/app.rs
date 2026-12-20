@@ -1,5 +1,5 @@
 use crate::config::{AppConfig, ThemeMode};
-use gpui::{actions, Context, FocusHandle, KeyBinding, PathPromptOptions, Window};
+use gpui::{actions, Context, FocusHandle, KeyBinding, Window};
 use std::path::PathBuf;
 
 actions!(library, [Open, AddFolder, Help, Notes, CloseMenu]);
@@ -32,11 +32,13 @@ pub enum Menu {
 }
 
 pub struct Photos {
+    pub tools: crate::files::Tools,
     pub edit: crate::edit::Editor,
     pub viewer: crate::viewer::Viewer,
     pub keymap: crate::keymap::KeyRemap,
     pub screenshot: bool,
     pub config: AppConfig,
+    pub dialog_focus: FocusHandle,
     pub focus: FocusHandle,
     pub input: Option<PathBuf>,
     pub library: crate::library::Library,
@@ -55,8 +57,14 @@ impl Photos {
         cx: &mut Context<Self>,
     ) -> Self {
         let focus = cx.focus_handle();
+        let weak = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            weak.upgrade().is_none_or(|app| app.read(cx).can_leave())
+        });
         window.focus(&focus, cx);
         let mut app = Self {
+            tools: Default::default(),
+            dialog_focus: cx.focus_handle(),
             edit: crate::edit::Editor::new(),
             library: Default::default(),
             viewer: Default::default(),
@@ -92,31 +100,39 @@ impl Photos {
 
     pub fn choose(&mut self, folder: bool, cx: &mut Context<Self>) {
         self.menu = None;
-        cx.notify();
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: !folder,
-            directories: folder,
-            multiple: true,
-            prompt: Some(if folder { "Add Folder" } else { "Open Image" }.into()),
+        let mut picker = rfd::AsyncFileDialog::new().set_title(if folder {
+            "Add folders"
+        } else {
+            "Open photos"
         });
+        if !self.config.last_directory.is_empty() {
+            picker = picker.set_directory(&self.config.last_directory)
+        }
         cx.spawn(async move |this, cx| {
-            let result = rx.await;
-            this.update(cx, |s, cx| {
-                match result {
-                    Ok(Ok(Some(paths))) => {
-                        s.import(paths, cx);
+            let result = if folder {
+                picker.pick_folders().await
+            } else {
+                picker
+                    .add_filter("Images", crate::image_ops::STANDARD_EXTS)
+                    .add_filter("All files", &["*"])
+                    .pick_files()
+                    .await
+            };
+            if let Some(files) = result {
+                this.update(cx, |s, cx| {
+                    let paths: Vec<_> = files.into_iter().map(|p| p.path().to_path_buf()).collect();
+                    if let Some(dir) = paths.first().and_then(|p| p.parent()) {
+                        s.config.last_directory = dir.to_string_lossy().into();
+                        s.config.save()
                     }
-                    Ok(Ok(None)) => return,
-                    _ => {
-                        s.message = Some(
-                            "Could not open the file picker. Try dropping a folder here.".into(),
-                        )
+                    if !paths.is_empty() {
+                        s.import(paths, cx)
                     }
-                }
-                cx.notify();
-            })
-            .ok();
+                })
+                .ok();
+            }
         })
         .detach();
+        cx.notify();
     }
 }

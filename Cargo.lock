@@ -3873,6 +3873,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "tempfile",
  "time",
  "trash",
  "windows 0.62.2",

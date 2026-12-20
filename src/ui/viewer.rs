@@ -545,6 +545,9 @@ impl Photos {
                 ("Edit", Edit),
                 ("Library", Library),
                 ("Open…", Command::Open),
+                ("Save    Ctrl+S", File(crate::files::Action::Save)),
+                ("Save as…", File(crate::files::Action::SaveAs)),
+                ("Files and tools…", File(crate::files::Action::Menu)),
                 ("Previous", Step(-1)),
                 ("Next", Step(1)),
                 ("Slideshow", Slide(None)),
@@ -610,6 +613,9 @@ impl Photos {
                         .when(i != current, |d| d.opacity(0.75).hover(|h| h.opacity(1.)))
                         .child(thumb)
                         .on_click(cx.listener(move |s, _, _, cx| {
+                            if !s.can_leave() {
+                                return;
+                            }
                             let d = i as isize - s.viewer.ring.current() as isize;
                             s.viewer.ring.set_current(i);
                             s.load_current(d, cx)

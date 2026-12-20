@@ -1,3 +1,4 @@
+mod dialogs;
 mod edit;
 mod library;
 mod theme;

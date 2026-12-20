@@ -330,8 +330,12 @@ impl Photos {
     }
 }
 
-impl Render for Photos {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl Photos {
+    pub(super) fn scene(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         self.viewer.release(window);
         if self.viewer.active {
             return self.viewer_screen(window, cx).into_any_element();
@@ -823,6 +827,23 @@ impl Photos {
             )
     }
     fn library_key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) {
+        if !e.is_held
+            && !self.library.searching
+            && (e.keystroke.modifiers.control || e.keystroke.modifiers.platform)
+            && e.keystroke.key == "v"
+        {
+            self.file_action(crate::files::Action::Paste, cx);
+            return;
+        }
+        if !e.is_held && !self.library.searching && !self.library.selected.is_empty() {
+            let key = crate::keymap::KeyCombo::from_gpui(&e.keystroke);
+            if let Some(a) = crate::files::Action::key(&key) {
+                if a.library() {
+                    self.file_action(a, cx);
+                    return;
+                }
+            }
+        }
         let k = &e.keystroke;
         let key = k.key.as_str();
         let cmd = k.modifiers.control || k.modifiers.platform;
@@ -1240,6 +1261,12 @@ impl Photos {
                             cx.notify()
                         },
                     )))
+        }
+        if n > 0 {
+            tray =
+                tray.child(button("tray-actions", t).child("Actions…").on_click(
+                    cx.listener(|s, _, _, cx| s.file_action(crate::files::Action::Tray, cx)),
+                ))
         }
         if !self.library.selected.is_empty() {
             tray = tray.child(
