@@ -1,6 +1,25 @@
 use super::theme::Theme;
 use gpui::{prelude::*, *};
 
+/// Compute the top-left origin for a context menu at `pointer` inside `viewport`,
+/// flipping left/up if it would overflow right/bottom, and clamping with `margin`.
+pub fn place_menu(pointer: Point<f32>, menu_size: Point<f32>, viewport: Point<f32>, margin: f32) -> Point<f32> {
+    let m = margin.max(0.);
+    let max_x = (viewport.x - menu_size.x - m).max(m);
+    let max_y = (viewport.y - menu_size.y - m).max(m);
+    let x = if pointer.x + menu_size.x + m > viewport.x && pointer.x - menu_size.x >= m {
+        pointer.x - menu_size.x
+    } else {
+        pointer.x
+    };
+    let y = if pointer.y + menu_size.y + m > viewport.y && pointer.y - menu_size.y >= m {
+        pointer.y - menu_size.y
+    } else {
+        pointer.y
+    };
+    point(x.clamp(m, max_x), y.clamp(m, max_y))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BtnKind {
     Primary,
@@ -288,4 +307,33 @@ pub fn step_slider(
                 .text_color(t.secondary)
                 .child(readout),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::place_menu;
+    use gpui::point;
+
+    #[test]
+    fn menu_placement_stays_inside_window_and_flips_at_edges() {
+        let vp = point(1280., 720.);
+        let sz = point(240., 300.);
+        let m = 8.;
+
+        // Middle of window: opens right at pointer.
+        assert_eq!(place_menu(point(500., 250.), sz, vp, m), point(500., 250.));
+        // Near right edge: flips left of pointer.
+        assert_eq!(place_menu(point(1200., 200.), sz, vp, m), point(960., 200.));
+        // Near bottom edge: flips above pointer.
+        assert_eq!(place_menu(point(400., 650.), sz, vp, m), point(400., 350.));
+        // Near bottom-right corner: flips both left and up.
+        assert_eq!(place_menu(point(1260., 700.), sz, vp, m), point(1020., 400.));
+        // Outside top-left / inside margin: clamped to margin.
+        assert_eq!(place_menu(point(-10., 2.), sz, vp, m), point(8., 8.));
+        // Tiny window smaller than menu: clamped to margin without panicking.
+        assert_eq!(
+            place_menu(point(100., 100.), sz, point(180., 200.), m),
+            point(8., 8.)
+        );
+    }
 }

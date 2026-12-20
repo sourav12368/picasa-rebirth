@@ -1,4 +1,5 @@
 use super::{
+    controls::place_menu,
     library::{caption, icon},
     theme::Theme,
 };
@@ -83,19 +84,139 @@ fn overlay_chip(
         .child(label)
         .on_click(cx.listener(move |s, _, w, cx| s.overlay_action(op, w, cx)))
 }
+#[derive(Clone, Copy)]
+enum ViewerMenuAction {
+    Cmd(Command),
+    Minimize,
+    ZoomWindow,
+}
+
 impl Photos {
+    fn filmstrip_height(&self, win_h: f32) -> f32 {
+        let edge = self.config.thumbnail_size.clamp(32., 256.);
+        if !self.edit.open
+            && self.config.show_thumbnails
+            && !self.config.auto_hide_thumbnails
+            && win_h > edge + 150.
+        {
+            edge + 24.
+        } else {
+            0.
+        }
+    }
+
+    fn viewer_menu_items(&self, width: f32) -> Vec<(String, ViewerMenuAction)> {
+        use ViewerMenuAction::*;
+        let mut items: Vec<(String, ViewerMenuAction)> = [
+            ("Edit".into(), Cmd(Edit)),
+            ("Library".into(), Cmd(Library)),
+            ("Open…".into(), Cmd(Command::Open)),
+            ("Save    Ctrl+S".into(), Cmd(File(crate::files::Action::Save))),
+            ("Save as…".into(), Cmd(File(crate::files::Action::SaveAs))),
+            ("Files and tools…".into(), Cmd(File(crate::files::Action::Menu))),
+            ("Previous".into(), Cmd(Step(-1))),
+            ("Next".into(), Cmd(Step(1))),
+            ("Slideshow".into(), Cmd(Slide(None))),
+            ("Rotate left".into(), Cmd(Rotate(false))),
+            ("Rotate right".into(), Cmd(Rotate(true))),
+            ("Zoom out".into(), Cmd(Zoom(-0.1))),
+            ("Zoom in".into(), Cmd(Zoom(0.1))),
+            ("Fit / 100%".into(), Cmd(Fit)),
+            ("Star".into(), Cmd(Star)),
+            ("Info".into(), Cmd(Info)),
+            (
+                if self.config.show_thumbnails {
+                    "[x] Show filmstrip    Ctrl+2"
+                } else {
+                    "Show filmstrip    Ctrl+2"
+                }
+                .into(),
+                Cmd(Strip),
+            ),
+            (
+                if self.config.always_on_top {
+                    "[x] Always on top    F4"
+                } else {
+                    "Always on top    F4"
+                }
+                .into(),
+                Cmd(Overlay(Op::Pin)),
+            ),
+            (
+                if self.config.overlay_opacity < 0.99 {
+                    "[x] Ghost overlay    Alt+G"
+                } else {
+                    "Ghost overlay 58%    Alt+G"
+                }
+                .into(),
+                Cmd(Overlay(Op::Ghost)),
+            ),
+            ("Opacity slider…".into(), Cmd(Overlay(Op::Popover))),
+            (
+                if self.overlay.passthrough {
+                    "[x] Hand over control    \\"
+                } else {
+                    "Hand over control    \\"
+                }
+                .into(),
+                Cmd(Overlay(Op::Pass)),
+            ),
+            ("Black background    F6".into(), Cmd(Overlay(Op::Background(BackgroundModeTag::Black)))),
+            ("White background    F7".into(), Cmd(Overlay(Op::Background(BackgroundModeTag::White)))),
+            ("Transparent bg    F8".into(), Cmd(Overlay(Op::Background(BackgroundModeTag::Transparent)))),
+            ("Dark theme    Ctrl+F6".into(), Cmd(Overlay(Op::Theme(crate::config::ThemeMode::Dark)))),
+            ("Light theme    Ctrl+F7".into(), Cmd(Overlay(Op::Theme(crate::config::ThemeMode::Light)))),
+            ("Mixed theme".into(), Cmd(Overlay(Op::Theme(crate::config::ThemeMode::Mixed)))),
+            ("Cycle border    F12".into(), Cmd(Overlay(Op::Border))),
+            ("Rounded corners".into(), Cmd(Overlay(Op::CornerRadius))),
+            ("Move/zoom window    F3".into(), Cmd(MoveWindow)),
+            ("Fullscreen    F11".into(), Cmd(Fullscreen)),
+            ("Settings…    Ctrl+,".into(), Cmd(Settings(crate::ui::settings::TAB_GENERAL))),
+            ("Shortcuts…    Ctrl+K".into(), Cmd(Settings(crate::ui::settings::TAB_SHORTCUTS))),
+            ("Macros…    Ctrl+M".into(), Cmd(Macros)),
+            ("Config editor…    Ctrl+T".into(), Cmd(ConfigEditor)),
+            ("Help    F1".into(), Cmd(Command::Help)),
+            ("About    Ctrl+F1".into(), Cmd(About)),
+            ("Exit    Alt+F4".into(), Cmd(Overlay(Op::Close))),
+        ]
+        .into();
+        if width < 180. {
+            items.push(("Minimize".into(), Minimize));
+            items.push(("Zoom".into(), ZoomWindow));
+        }
+        items
+    }
+
+    fn run_viewer_menu_action(
+        &mut self,
+        act: ViewerMenuAction,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.viewer.menu = false;
+        self.viewer.menu_index = None;
+        match act {
+            ViewerMenuAction::Cmd(cmd) => self.dispatch(cmd, w, cx),
+            ViewerMenuAction::Minimize => w.minimize_window(),
+            ViewerMenuAction::ZoomWindow => w.zoom_window(),
+        }
+    }
+
     fn viewer_tick(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let v = &mut self.viewer;
         let now = Instant::now();
+        let area = w.viewport_size();
+        let win_w = f32::from(area.width);
+        let win_h = f32::from(area.height);
+        let strip_h = self.filmstrip_height(win_h);
+        let viewport = point(
+            (win_w - self.edit.panel_width(win_w)).max(1.),
+            (win_h - strip_h).max(1.),
+        );
+        let v = &mut self.viewer;
         let dt = v
             .tick
             .replace(now)
             .map_or(0.016, |t| (now - t).as_secs_f32().min(0.05));
-        let area = w.viewport_size();
-        let viewport = point(
-            (f32::from(area.width) - self.edit.panel_width(f32::from(area.width))).max(1.),
-            area.height.into(),
-        );
         if viewport != v.viewport {
             v.viewport = viewport;
             if v.fit {
@@ -171,6 +292,9 @@ impl Photos {
         self.library.release(w);
         self.viewer_tick(w, cx);
         let t = Theme::new(true);
+        let win_size = w.viewport_size();
+        let win_w = f32::from(win_size.width);
+        let win_h = f32::from(win_size.height);
         let v = &self.viewer;
         let (width, height) = (v.viewport.x, v.viewport.y);
         let mut base = div()
@@ -194,6 +318,58 @@ impl Photos {
                 }
             }))
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
+                if s.viewer.menu {
+                    let items = s.viewer_menu_items(f32::from(w.viewport_size().width));
+                    let len = items.len();
+                    if len > 0 {
+                        match e.keystroke.key.as_str() {
+                            "down" => {
+                                let next = s.viewer.menu_index.map_or(0, |i| (i + 1) % len);
+                                s.viewer.menu_index = Some(next);
+                                cx.stop_propagation();
+                                cx.notify();
+                                return;
+                            }
+                            "up" => {
+                                let prev = s
+                                    .viewer
+                                    .menu_index
+                                    .map_or(len - 1, |i| (i + len - 1) % len);
+                                s.viewer.menu_index = Some(prev);
+                                cx.stop_propagation();
+                                cx.notify();
+                                return;
+                            }
+                            "home" => {
+                                s.viewer.menu_index = Some(0);
+                                cx.stop_propagation();
+                                cx.notify();
+                                return;
+                            }
+                            "end" => {
+                                s.viewer.menu_index = Some(len - 1);
+                                cx.stop_propagation();
+                                cx.notify();
+                                return;
+                            }
+                            "enter" | "space" => {
+                                let idx = s.viewer.menu_index.unwrap_or(0).min(len - 1);
+                                let act = items[idx].1;
+                                s.run_viewer_menu_action(act, w, cx);
+                                cx.stop_propagation();
+                                return;
+                            }
+                            "escape" => {
+                                s.viewer.menu = false;
+                                s.viewer.menu_index = None;
+                                cx.stop_propagation();
+                                cx.notify();
+                                return;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
                 let raw = KeyCombo::from_gpui(&e.keystroke);
                 let key = s.keymap.remap(&raw);
                 if s.edit_key(&key, e) {
@@ -242,7 +418,8 @@ impl Photos {
                 }
                 let v = &mut s.viewer;
                 v.last_action = Some(Instant::now());
-                v.hover = p.y > v.viewport.y - s.config.thumbnail_size - 30.;
+                let win_h = f32::from(w.viewport_size().height);
+                v.hover = p.y > win_h - s.config.thumbnail_size - 30.;
                 s.overlay.top_hover = p.y <= if s.config.show_toolbar { 58. } else { 26. };
                 v.edge = if p.x < 70. {
                     -1
@@ -281,7 +458,7 @@ impl Photos {
             .top_0()
             .left_0()
             .w(px(width))
-            .h_full()
+            .h(px(height))
             .overflow_hidden()
             .on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| {
                 let (delta, step) = match e.delta {
@@ -347,14 +524,18 @@ impl Photos {
             )
             .on_mouse_up(
                 MouseButton::Right,
-                cx.listener(|s, e: &MouseUpEvent, w, cx| {
+                cx.listener(|s, e: &MouseUpEvent, _, cx| {
                     if let Some(a) = s.edit.right.take() {
                         let b = pos(e.position);
                         if (a.x - b.x).hypot(a.y - b.y) > 6. {
                             s.set_selection(a, b);
                             cx.notify()
                         } else {
-                            s.dispatch(More, w, cx)
+                            s.viewer.menu = true;
+                            s.viewer.menu_pos = Some(a);
+                            s.viewer.menu_index = Some(0);
+                            s.overlay.popover = false;
+                            cx.notify()
                         }
                     }
                 }),
@@ -501,6 +682,17 @@ impl Photos {
                                 w.start_window_move()
                             }
                         })
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|s, e: &MouseDownEvent, _, cx| {
+                                s.viewer.menu = true;
+                                s.viewer.menu_pos = Some(pos(e.position));
+                                s.viewer.menu_index = Some(0);
+                                s.overlay.popover = false;
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
                         .when(width > 580., |d| {
                             d.child(glass().px_3().py_1().overflow_hidden().child(title))
                         }),
@@ -568,7 +760,7 @@ impl Photos {
                     base = base.child(
                         glass()
                             .absolute()
-                            .top(px(height * 0.5 - 19.))
+                            .top(px(win_h * 0.5 - 19.))
                             .when(dir < 0, |d| d.left(px(12.)))
                             .when(dir > 0, |d| d.right(px(12.)))
                             .child(action(
@@ -711,7 +903,7 @@ impl Photos {
         let strip = !self.edit.open
             && self.config.show_thumbnails
             && (!self.config.auto_hide_thumbnails || shown)
-            && height > edge + 150.;
+            && win_h > edge + 150.;
         let bottom = 16. + if strip { edge + 24. } else { 0. };
         if shown && !self.edit.open {
             let mut pill = glass().h(px(44.)).px(px(8.)).shadow_lg();
@@ -722,8 +914,9 @@ impl Photos {
                     cx,
                 ))
             }
-            if width >= 510. {
+            if width >= 548. {
                 let starred = v.current().is_some_and(|p| self.config.stars.contains(p));
+                let strip_on = self.config.show_thumbnails;
                 pill = pill
                     .child(action(
                         if v.slideshow { "pause" } else { "play" },
@@ -749,9 +942,50 @@ impl Photos {
                     .child(action("magnifying-glass-plus", Zoom(0.1), cx))
                     .child(action(if starred { "star-fill" } else { "star" }, Star, cx))
                     .child(action("info", Info, cx))
+                    .child(
+                        row()
+                            .id("toggle-strip")
+                            .size(px(36.))
+                            .justify_center()
+                            .rounded_full()
+                            .cursor_pointer()
+                            .when(strip_on, |d| d.bg(rgba(0x64b5f633)))
+                            .when(!strip_on, |d| d.hover(|h| h.bg(rgba(0xffffff25))))
+                            .on_click(cx.listener(|s, _, w, cx| s.dispatch(Strip, w, cx)))
+                            .child(icon(
+                                if strip_on { "images-fill" } else { "images" },
+                                18.,
+                                if strip_on {
+                                    rgb(0x90caf9)
+                                } else {
+                                    rgb(0xffffff)
+                                },
+                            )),
+                    )
                     .child(action("sliders-horizontal", Edit, cx));
             }
-            pill = pill.child(action("dots-three", More, cx));
+            pill = pill.child(
+                row()
+                    .id("dots-three")
+                    .size(px(36.))
+                    .justify_center()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .hover(|h| h.bg(rgba(0xffffff25)))
+                    .on_click(cx.listener(|s, e: &gpui::ClickEvent, _, cx| {
+                        if s.viewer.menu {
+                            s.viewer.menu = false;
+                            s.viewer.menu_index = None;
+                        } else {
+                            s.viewer.menu = true;
+                            s.viewer.menu_pos = Some(pos(e.position()));
+                            s.viewer.menu_index = Some(0);
+                            s.overlay.popover = false;
+                        }
+                        cx.notify();
+                    }))
+                    .child(icon("dots-three", 18., rgb(0xffffff))),
+            );
             base = base.child(
                 row()
                     .absolute()
@@ -762,111 +996,65 @@ impl Photos {
             )
         }
         if v.menu {
+            let items = self.viewer_menu_items(win_w);
+            let menu_w = (win_w - 16.).clamp(120., 250.);
+            let menu_max_h = (win_h - 16.).max(60.);
+            let est_h = (items.len() as f32 * 28. + 12.).min(menu_max_h);
+            let pointer = v
+                .menu_pos
+                .unwrap_or_else(|| point((win_w - menu_w) * 0.5, (win_h - bottom - 46. - est_h).max(8.)));
+            let origin = place_menu(pointer, point(menu_w, est_h), point(win_w, win_h), 8.);
             let mut menu = div()
-                .absolute()
-                .right(px(8.))
-                .bottom(px(bottom + 46.))
                 .id("viewer-menu")
-                .bg(t.raised)
-                .max_h(px((height - bottom - 106.).max(50.)))
+                .w(px(menu_w))
+                .max_h(px(menu_max_h))
                 .overflow_y_scroll()
-                .rounded_lg()
-                .p_1();
-            for (label, cmd) in [
-                ("Edit", Edit),
-                ("Library", Library),
-                ("Open…", Command::Open),
-                ("Save    Ctrl+S", File(crate::files::Action::Save)),
-                ("Save as…", File(crate::files::Action::SaveAs)),
-                ("Files and tools…", File(crate::files::Action::Menu)),
-                ("Previous", Step(-1)),
-                ("Next", Step(1)),
-                ("Slideshow", Slide(None)),
-                ("Rotate left", Rotate(false)),
-                ("Rotate right", Rotate(true)),
-                ("Zoom out", Zoom(-0.1)),
-                ("Zoom in", Zoom(0.1)),
-                ("Fit / 100%", Fit),
-                ("Star", Star),
-                ("Info", Info),
-                ("Filmstrip", Strip),
-                (
-                    if self.config.always_on_top {
-                        "[x] Always on top    F4"
-                    } else {
-                        "Always on top    F4"
-                    },
-                    Overlay(Op::Pin),
-                ),
-                (
-                    if self.config.overlay_opacity < 0.99 {
-                        "[x] Ghost overlay    Alt+G"
-                    } else {
-                        "Ghost overlay 58%    Alt+G"
-                    },
-                    Overlay(Op::Ghost),
-                ),
-                ("Opacity slider…", Overlay(Op::Popover)),
-                (
-                    if self.overlay.passthrough {
-                        "[x] Hand over control    \\"
-                    } else {
-                        "Hand over control    \\"
-                    },
-                    Overlay(Op::Pass),
-                ),
-                ("Black background    F6", Overlay(Op::Background(BackgroundModeTag::Black))),
-                ("White background    F7", Overlay(Op::Background(BackgroundModeTag::White))),
-                ("Transparent bg    F8", Overlay(Op::Background(BackgroundModeTag::Transparent))),
-                ("Dark theme    Ctrl+F6", Overlay(Op::Theme(crate::config::ThemeMode::Dark))),
-                ("Light theme    Ctrl+F7", Overlay(Op::Theme(crate::config::ThemeMode::Light))),
-                ("Mixed theme", Overlay(Op::Theme(crate::config::ThemeMode::Mixed))),
-                ("Cycle border    F12", Overlay(Op::Border)),
-                ("Rounded corners", Overlay(Op::CornerRadius)),
-                ("Move/zoom window    F3", MoveWindow),
-                ("Fullscreen    F11", Fullscreen),
-                ("Settings…    Ctrl+,", Settings(crate::ui::settings::TAB_GENERAL)),
-                ("Shortcuts…    Ctrl+K", Settings(crate::ui::settings::TAB_SHORTCUTS)),
-                ("Macros…    Ctrl+M", Macros),
-                ("Config editor…    Ctrl+T", ConfigEditor),
-                ("Help    F1", Command::Help),
-                ("About    Ctrl+F1", About),
-                ("Exit    Alt+F4", Overlay(Op::Close)),
-            ] {
+                .bg(t.raised)
+                .border_1()
+                .border_color(t.separator)
+                .shadow_lg()
+                .rounded(px(12.))
+                .p(px(6.))
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                .on_mouse_down_out(cx.listener(|s, _, _, cx| {
+                    s.viewer.menu = false;
+                    s.viewer.menu_index = None;
+                    cx.notify();
+                }));
+            for (i, (label, act)) in items.into_iter().enumerate() {
+                let selected = v.menu_index == Some(i);
                 menu = menu.child(
                     row()
-                        .id(label)
+                        .id(("viewer-menu-item", i))
+                        .w_full()
                         .cursor_pointer()
-                        .rounded_md()
-                        .hover(move |h| h.bg(t.hover))
-                        .px_3()
+                        .rounded(px(6.))
+                        .text_size(px(13.))
+                        .when(selected, |d| d.bg(t.tint))
+                        .when(!selected, |d| d.hover(move |h| h.bg(t.hover)))
+                        .px(px(10.))
                         .h(px(28.))
                         .child(label)
-                        .on_click(cx.listener(move |s, _, w, cx| s.dispatch(cmd, w, cx))),
+                        .on_click(cx.listener(move |s, _, w, cx| {
+                            s.run_viewer_menu_action(act, w, cx);
+                        })),
                 )
             }
-            if width < 180. {
-                for (label, min) in [("Minimize", true), ("Zoom", false)] {
-                    menu = menu.child(
-                        row()
-                            .id(label)
-                            .cursor_pointer()
-                            .rounded_md()
-                            .hover(move |h| h.bg(t.hover))
-                            .px_3()
-                            .h(px(28.))
-                            .child(label)
-                            .on_click(move |_, w, _| {
-                                if min {
-                                    w.minimize_window()
-                                } else {
-                                    w.zoom_window()
-                                }
-                            }),
-                    );
-                }
-            }
-            base = base.child(menu)
+            base = base.child(
+                deferred(
+                    anchored()
+                        .position(point(px(origin.x), px(origin.y)))
+                        .anchor(Anchor::TopLeft)
+                        .snap_to_window_with_margin(px(8.))
+                        .child(menu),
+                )
+                .priority(2),
+            )
         }
         if strip {
             let mut film = row()

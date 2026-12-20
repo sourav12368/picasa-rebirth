@@ -69,6 +69,8 @@ pub struct Viewer {
     pub since: Option<Instant>,
     pub frame_time: Option<Instant>,
     pub menu: bool,
+    pub menu_pos: Option<Pos>,
+    pub menu_index: Option<usize>,
     pub strip_offset: f32,
     pub strip_goal: f32,
     pub hover: bool,
@@ -192,6 +194,49 @@ impl Viewer {
     }
 }
 
+fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
+    if a == b {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+pub fn sibling_files(paths: Vec<PathBuf>, subfolders: bool, natural: bool) -> (Vec<PathBuf>, usize) {
+    if paths.len() == 1 {
+        let path = &paths[0];
+        let mut files = path
+            .parent()
+            .map(|p| image_ops::collect_images_in_folder(p, subfolders, natural))
+            .unwrap_or_default();
+        let index = files
+            .iter()
+            .position(|p| same_path(p, path))
+            .unwrap_or_else(|| {
+                files.insert(0, path.clone());
+                0
+            });
+        (files, index)
+    } else {
+        let mut files: Vec<_> = paths
+            .into_iter()
+            .filter(|p| image_ops::is_supported_image(p))
+            .collect();
+        if natural {
+            files.sort_by(|a, b| {
+                image_ops::natural_cmp(&a.to_string_lossy(), &b.to_string_lossy())
+            })
+        }
+        (files, 0)
+    }
+}
+
 impl Photos {
     pub fn return_library(&mut self, cx: &mut Context<Self>) {
         self.viewer.invalidate();
@@ -199,9 +244,17 @@ impl Photos {
         self.viewer.active = false;
         self.viewer.files.clear();
         self.viewer.menu = false;
+        self.viewer.menu_pos = None;
+        self.viewer.menu_index = None;
         self.viewer.slideshow = false;
         self.viewer.playing = false;
         self.input = None;
+        if self.library.folders.is_empty()
+            && !self.library.scanning
+            && !self.config.library_roots.is_empty()
+        {
+            self.scan_roots(vec![], cx);
+        }
         cx.notify()
     }
     pub fn open_index(&mut self, i: usize, cx: &mut Context<Self>) {
@@ -225,31 +278,7 @@ impl Photos {
         cx.spawn(async move |this, cx| {
             let (files, index) = cx
                 .background_executor()
-                .spawn(async move {
-                    if paths.len() == 1 {
-                        let path = &paths[0];
-                        let mut files = path
-                            .parent()
-                            .map(|p| image_ops::collect_images_in_folder(p, subfolders, natural))
-                            .unwrap_or_default();
-                        let index = files.iter().position(|p| p == path).unwrap_or_else(|| {
-                            files.insert(0, path.clone());
-                            0
-                        });
-                        (files, index)
-                    } else {
-                        let mut files: Vec<_> = paths
-                            .into_iter()
-                            .filter(|p| image_ops::is_supported_image(p))
-                            .collect();
-                        if natural {
-                            files.sort_by(|a, b| {
-                                image_ops::natural_cmp(&a.to_string_lossy(), &b.to_string_lossy())
-                            })
-                        }
-                        (files, 0)
-                    }
-                })
+                .spawn(async move { sibling_files(paths, subfolders, natural) })
                 .await;
             this.update(cx, |s, cx| {
                 if s.viewer.generation == generation {
@@ -263,11 +292,14 @@ impl Photos {
     }
     pub fn start_viewer(&mut self, files: Vec<PathBuf>, i: usize, cx: &mut Context<Self>) {
         self.menu = None;
+        self.menu_index = None;
         let v = &mut self.viewer;
         v.invalidate();
         v.files = files;
         v.active = true;
         v.menu = false;
+        v.menu_pos = None;
+        v.menu_index = None;
         v.hover = false;
         v.ring.infinite_loop = self.config.loop_images;
         v.ring.init(v.files.len(), i);
@@ -425,5 +457,30 @@ mod tests {
         }
         assert_eq!(v.zoom, 1.12);
         assert_eq!(v.pan, v.goal)
+    }
+    #[test]
+    fn direct_open_finds_siblings_without_duplicating() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("1.jpg");
+        let b = dir.path().join("2.png");
+        let c = dir.path().join("10.webp");
+        std::fs::write(&a, []).unwrap();
+        std::fs::write(&b, []).unwrap();
+        std::fs::write(&c, []).unwrap();
+        std::fs::write(dir.path().join("notes.txt"), []).unwrap();
+
+        let (files, idx) = sibling_files(vec![b.clone()], false, true);
+        assert_eq!(files.len(), 3);
+        assert_eq!(files[idx], b);
+        assert_eq!(files[0], a);
+        assert_eq!(files[2], c);
+
+        #[cfg(windows)]
+        {
+            let upper = PathBuf::from(b.to_string_lossy().to_ascii_uppercase());
+            let (files_case, idx_case) = sibling_files(vec![upper], false, true);
+            assert_eq!(files_case.len(), 3);
+            assert_eq!(idx_case, 1);
+        }
     }
 }

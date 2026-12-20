@@ -54,6 +54,8 @@ pub struct Photos {
     pub sidebar: bool,
     pub starred: bool,
     pub menu: Option<Menu>,
+    pub menu_pos: Option<gpui::Point<gpui::Pixels>>,
+    pub menu_index: Option<usize>,
     pub message: Option<String>,
 }
 
@@ -101,6 +103,8 @@ impl Photos {
             sidebar: true,
             starred: false,
             menu: None,
+            menu_pos: None,
+            menu_index: None,
             message: None,
         };
         app.apply_screenshot_overlay_env();

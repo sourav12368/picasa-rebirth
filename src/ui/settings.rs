@@ -200,6 +200,8 @@ fn builtin_shortcuts() -> Vec<(&'static str, KeyCombo)> {
         ("Noise removal", kc(true, false, false, "N")),
         ("Reset colour", kc(true, false, false, "Q")),
         ("Redo colour", kc(true, false, false, "W")),
+        ("Toggle filmstrip", kc(true, false, false, "Num2")),
+        ("Auto-hide filmstrip", kc(true, false, false, "Num3")),
         ("Always on top", kc(false, false, false, "F4")),
         ("Ghost overlay", kc(false, true, false, "G")),
         ("Hand over control", kc(false, false, false, "Backslash")),

@@ -246,7 +246,10 @@ impl Photos {
             More => {
                 v.menu = !v.menu;
                 if v.menu {
+                    v.menu_index = Some(0);
                     self.overlay.popover = false
+                } else {
+                    v.menu_index = None;
                 }
             }
             Settings(tab) => self.open_settings(tab, cx),

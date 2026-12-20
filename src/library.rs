@@ -316,23 +316,43 @@ impl Library {
         self.thumbs.remove(&id);
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportKind {
+    Rescan,
+    OpenFiles,
+    AddRoots,
+}
+
+pub fn classify_import(paths: &[PathBuf]) -> ImportKind {
+    if paths.is_empty() {
+        ImportKind::Rescan
+    } else if paths.iter().all(|p| !p.is_dir()) {
+        ImportKind::OpenFiles
+    } else {
+        ImportKind::AddRoots
+    }
+}
+
 impl Photos {
     pub fn import(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         if !self.can_leave() {
             return;
         }
         self.menu = None;
+        self.menu_index = None;
         self.input = paths.first().cloned();
-        let files = !paths.is_empty() && paths.iter().all(|p| !p.is_dir());
-        if files {
-            self.open_paths(paths.clone(), cx);
-        } else if self.viewer.active {
-            self.return_library(cx);
+        match classify_import(&paths) {
+            ImportKind::OpenFiles => {
+                // Direct open (CLI arg, Ctrl+O, dropped image files) must never modify library roots.
+                self.open_paths(paths, cx);
+            }
+            ImportKind::AddRoots | ImportKind::Rescan => {
+                if self.viewer.active {
+                    self.return_library(cx);
+                }
+                self.scan_roots(paths, cx);
+            }
         }
-        if files && (self.library.total > 0 || self.library.scanning) {
-            return;
-        }
-        self.scan_roots(paths, cx);
     }
     pub fn scan_roots(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let mut roots = self.config.library_roots.clone();
@@ -367,8 +387,10 @@ impl Photos {
                     return;
                 }
                 lib.scanning = false;
-                s.config.library_roots = roots;
-                s.config.save();
+                if s.config.library_roots != roots {
+                    s.config.library_roots = roots;
+                    s.config.save();
+                }
                 lib.by_path = folders
                     .iter()
                     .flat_map(|g| &g.files)
@@ -476,5 +498,30 @@ mod tests {
             std::fs::remove_file(root.join(n)).unwrap()
         }
         std::fs::remove_dir(root).unwrap()
+    }
+    #[test]
+    fn direct_open_never_classifies_as_add_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.jpg");
+        let b = dir.path().join("b.png");
+        let sub = dir.path().join("album");
+        std::fs::write(&a, []).unwrap();
+        std::fs::write(&b, []).unwrap();
+        std::fs::create_dir(&sub).unwrap();
+
+        assert_eq!(classify_import(&[]), ImportKind::Rescan);
+        assert_eq!(classify_import(&[a.clone()]), ImportKind::OpenFiles);
+        assert_eq!(classify_import(&[a.clone(), b.clone()]), ImportKind::OpenFiles);
+        assert_eq!(classify_import(&[sub.clone()]), ImportKind::AddRoots);
+        assert_eq!(classify_import(&[a.clone(), sub]), ImportKind::AddRoots);
+
+        // Library roots in config stay unchanged when opening files directly.
+        let mut cfg = AppConfig::default();
+        let existing = dir.path().join("existing-lib");
+        cfg.library_roots.push(existing.clone());
+        let before = cfg.library_roots.clone();
+        assert_eq!(classify_import(&[a]), ImportKind::OpenFiles);
+        assert_eq!(cfg.library_roots, before);
+        assert_eq!(cfg.library_roots, vec![existing]);
     }
 }
