@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Picasa Rebirth</title>
+  <defs>
+    <path id="body" d="M924.0,512.0L923.9,675.4L923.6,711.1L923.2,735.5L922.5,754.5L921.7,770.3L920.7,783.9L919.5,795.9L918.1,806.6L916.6,816.3L914.8,825.1L912.8,833.3L910.6,840.8L908.3,847.8L905.7,854.3L902.8,860.3L899.8,866.0L896.5,871.3L893.0,876.2L889.2,880.8L885.2,885.2L880.8,889.2L876.2,893.0L871.3,896.5L866.0,899.8L860.3,902.8L854.3,905.7L847.8,908.3L840.8,910.6L833.3,912.8L825.1,914.8L816.3,916.6L806.6,918.1L795.9,919.5L783.9,920.7L770.3,921.7L754.5,922.5L735.5,923.2L711.1,923.6L675.4,923.9L512.0,924.0L348.6,923.9L312.9,923.6L288.5,923.2L269.5,922.5L253.7,921.7L240.1,920.7L228.1,919.5L217.4,918.1L207.7,916.6L198.9,914.8L190.7,912.8L183.2,910.6L176.2,908.3L169.7,905.7L163.7,902.8L158.0,899.8L152.7,896.5L147.8,893.0L143.2,889.2L138.8,885.2L134.8,880.8L131.0,876.2L127.5,871.3L124.2,866.0L121.2,860.3L118.3,854.3L115.7,847.8L113.4,840.8L111.2,833.3L109.2,825.1L107.4,816.3L105.9,806.6L104.5,795.9L103.3,783.9L102.3,770.3L101.5,754.5L100.8,735.5L100.4,711.1L100.1,675.4L100.0,512.0L100.1,348.6L100.4,312.9L100.8,288.5L101.5,269.5L102.3,253.7L103.3,240.1L104.5,228.1L105.9,217.4L107.4,207.7L109.2,198.9L111.2,190.7L113.4,183.2L115.7,176.2L118.3,169.7L121.2,163.7L124.2,158.0L127.5,152.7L131.0,147.8L134.8,143.2L138.8,138.8L143.2,134.8L147.8,131.0L152.7,127.5L158.0,124.2L163.7,121.2L169.7,118.3L176.2,115.7L183.2,113.4L190.7,111.2L198.9,109.2L207.7,107.4L217.4,105.9L228.1,104.5L240.1,103.3L253.7,102.3L269.5,101.5L288.5,100.8L312.9,100.4L348.6,100.1L512.0,100.0L675.4,100.1L711.1,100.4L735.5,100.8L754.5,101.5L770.3,102.3L783.9,103.3L795.9,104.5L806.6,105.9L816.3,107.4L825.1,109.2L833.3,111.2L840.8,113.4L847.8,115.7L854.3,118.3L860.3,121.2L866.0,124.2L871.3,127.5L876.2,131.0L880.8,134.8L885.2,138.8L889.2,143.2L893.0,147.8L896.5,152.7L899.8,158.0L902.8,163.7L905.7,169.7L908.3,176.2L910.6,183.2L912.8,190.7L914.8,198.9L916.6,207.7L918.1,217.4L919.5,228.1L920.7,240.1L921.7,253.7L922.5,269.5L923.2,288.5L923.6,312.9L923.9,348.6Z"/>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EEF0F4"/></linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.4" stop-color="#000000" stop-opacity="0.06"/><stop offset="1" stop-color="#000000" stop-opacity="0.16"/></linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="140%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#0B1020" flood-opacity="0.22"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0B1020" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <use href="#body" fill="url(#face)" filter="url(#shadow)"/>
+  <use href="#body" fill="url(#sheen)"/>
+  <use href="#body" fill="none" stroke="url(#rim)" stroke-width="2"/>
+<g transform="translate(512 512) scale(0.69494)">
+<defs>
+<path id="petal" d="M-12.65,-61.92L90.60,-106.94A160,160 0 1 0 -104.23,-161.57L-39.44,-69.43A22,22 0 0 0 -12.65,-61.92Z"/>
+<clipPath id="cp"><use href="#petal"/></clipPath>
+</defs>
+<use href="#petal" fill="#1EC6D6" transform="rotate(0)"/>
+<use href="#petal" fill="#4C85FF" transform="rotate(72)"/>
+<use href="#petal" fill="#E263BC" transform="rotate(144)"/>
+<use href="#petal" fill="#76DB58" transform="rotate(216)"/>
+<use href="#petal" fill="#FFB21F" transform="rotate(288)"/>
+<g transform="rotate(0)"><g clip-path="url(#cp)"><use href="#petal" fill="#56D4FA" transform="rotate(72)"/></g></g>
+<g transform="rotate(72)"><g clip-path="url(#cp)"><use href="#petal" fill="#D6A4F7" transform="rotate(72)"/></g></g>
+<g transform="rotate(144)"><g clip-path="url(#cp)"><use href="#petal" fill="#DFD6C1" transform="rotate(72)"/></g></g>
+<g transform="rotate(216)"><g clip-path="url(#cp)"><use href="#petal" fill="#EEE960" transform="rotate(72)"/></g></g>
+<g transform="rotate(288)"><g clip-path="url(#cp)"><use href="#petal" fill="#E3E1C3" transform="rotate(72)"/></g></g>
+</g>
+</svg>

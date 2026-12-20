@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Picasa Rebirth</title>
+<g transform="translate(512 512) scale(1.13735)">
+<defs>
+<path id="petal" d="M-12.65,-61.92L90.60,-106.94A160,160 0 1 0 -104.23,-161.57L-39.44,-69.43A22,22 0 0 0 -12.65,-61.92Z"/>
+<clipPath id="cp"><use href="#petal"/></clipPath>
+</defs>
+<use href="#petal" fill="#1EC6D6" transform="rotate(0)"/>
+<use href="#petal" fill="#4C85FF" transform="rotate(72)"/>
+<use href="#petal" fill="#E263BC" transform="rotate(144)"/>
+<use href="#petal" fill="#76DB58" transform="rotate(216)"/>
+<use href="#petal" fill="#FFB21F" transform="rotate(288)"/>
+<g transform="rotate(0)"><g clip-path="url(#cp)"><use href="#petal" fill="#56D4FA" transform="rotate(72)"/></g></g>
+<g transform="rotate(72)"><g clip-path="url(#cp)"><use href="#petal" fill="#D6A4F7" transform="rotate(72)"/></g></g>
+<g transform="rotate(144)"><g clip-path="url(#cp)"><use href="#petal" fill="#DFD6C1" transform="rotate(72)"/></g></g>
+<g transform="rotate(216)"><g clip-path="url(#cp)"><use href="#petal" fill="#EEE960" transform="rotate(72)"/></g></g>
+<g transform="rotate(288)"><g clip-path="url(#cp)"><use href="#petal" fill="#E3E1C3" transform="rotate(72)"/></g></g>
+</g>
+</svg>

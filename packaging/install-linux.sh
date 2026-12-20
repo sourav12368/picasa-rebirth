@@ -13,7 +13,7 @@ rm -rf "$ROOT_DIR/packaging/macos/AppIcon.iconset"
 BIN_DIR="$HOME/.local/bin"
 APP_DIR="$HOME/.local/share/applications"
 ICON_SVG_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
-ICON_PNG_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+ICON_PNG_DIR="$HOME/.local/share/icons/hicolor/512x512/apps"
 mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_SVG_DIR" "$ICON_PNG_DIR"
 
 install -m 755 "$ROOT_DIR/target/release/one-photo-viewer" "$BIN_DIR/picasa-rebirth"
@@ -21,6 +21,10 @@ ln -sf "$BIN_DIR/picasa-rebirth" "$BIN_DIR/one-photo-viewer"
 
 cp "$ROOT_DIR/packaging/linux/picasa-rebirth.svg" "$ICON_SVG_DIR/picasa-rebirth.svg"
 cp "$ROOT_DIR/packaging/linux/picasa-rebirth.png" "$ICON_PNG_DIR/picasa-rebirth.png"
+for n in 16 24 32 48; do
+  mkdir -p "$HOME/.local/share/icons/hicolor/${n}x${n}/apps"
+  cp "$ROOT_DIR/packaging/linux/hicolor/${n}x${n}/apps/picasa-rebirth.png" "$HOME/.local/share/icons/hicolor/${n}x${n}/apps/picasa-rebirth.png"
+done
 
 cat > "$APP_DIR/picasa-rebirth.desktop" <<DESKTOP
 [Desktop Entry]

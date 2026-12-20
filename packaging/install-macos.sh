@@ -16,7 +16,7 @@ TARGET_APP="$INSTALL_DIR/$APP_NAME"
 echo "Building optimized release binary..."
 cargo build --release
 
-echo "Generating Picasa Rebirth icons (flipped opposite-color logo)..."
+echo "Generating Picasa Rebirth icons..."
 python3 "$ROOT_DIR/packaging/generate_icons.py" "$ROOT_DIR"
 ICONSET_DIR="$ROOT_DIR/packaging/macos/AppIcon.iconset"
 ICNS_PATH="$ROOT_DIR/packaging/macos/AppIcon.icns"

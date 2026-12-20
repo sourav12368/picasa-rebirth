@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Picasa Rebirth</title>
+<g transform="translate(512 512) scale(1.25128)">
+<defs>
+<path id="petal" d="M-26.94,-98.97L47.15,-110.22A140,140 0 1 0 -97.35,-182.65L-62.03,-116.56A34,34 0 0 0 -26.94,-98.97Z"/>
+<clipPath id="cp"><use href="#petal"/></clipPath>
+</defs>
+<use href="#petal" fill="#1EC6D6" transform="rotate(0)"/>
+<use href="#petal" fill="#4C85FF" transform="rotate(72)"/>
+<use href="#petal" fill="#E263BC" transform="rotate(144)"/>
+<use href="#petal" fill="#76DB58" transform="rotate(216)"/>
+<use href="#petal" fill="#FFB21F" transform="rotate(288)"/>
+</g>
+</svg>
