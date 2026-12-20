@@ -9,6 +9,7 @@
 [![Latest release](https://img.shields.io/github/v/release/sourav12368/picasa-rebirth?label=release&color=4285F4)](https://github.com/sourav12368/picasa-rebirth/releases/latest)
 [![Build](https://github.com/sourav12368/picasa-rebirth/actions/workflows/build-all.yml/badge.svg)](https://github.com/sourav12368/picasa-rebirth/actions/workflows/build-all.yml)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555555)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
 ![Built with Rust](https://img.shields.io/badge/built%20with-Rust%20%2B%20GPUI-dea584)
 
 [Download](#download) · [Install](#install) · [Features](#features) · [User guide](docs/USER_GUIDE.md) · [Build from source](#build-from-source)
@@ -180,7 +181,7 @@ Bug reports and ideas are welcome. Please use the [issue templates](https://gith
 
 ## License
 
-License to be announced. Phosphor icons in `assets/phosphor/` are MIT licensed (see `assets/phosphor/LICENSE`).
+Picasa Rebirth is released under the [MIT License](LICENSE). Phosphor icons in `assets/phosphor/` are MIT licensed (see `assets/phosphor/LICENSE`).
 
 ## Disclaimer
 
