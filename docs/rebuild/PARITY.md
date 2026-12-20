@@ -335,4 +335,11 @@ The old toolbar becomes a configurable command group with overflow. The refreshe
 
 ## Dropped (ponytail)
 
-None proposed. Legacy fields without behaviour remain readable for migration. Unsupported codecs in F191 were never implemented.
+Legacy fields without behaviour remain readable for migration. Unsupported codecs in F191 were never implemented.
+
+Stage 8 audit:
+- F041 nearest sampling threshold: GPUI 0.3 `paint_image` has no sampler choice. The slider is removed, `scaling_threshold` is still read.
+- Animate thumbnail loading (`thumbnail_animations`) and the title info toggles (`show_app_name` to `show_filesize`) have no consumer in the GPUI Viewer. The toggle is removed, the fields are still read.
+- Not testable on this Windows machine: macOS accessory policy, Spaces, NSWindow levels, Carbon hotkeys and macOS screenshot activation (FEATURES lines 20, 31, 35, 381-387).
+- Stage 8 connected `subfolders_at_folder_open` (sibling scan) and `zoom_effect` (slideshow zoom 1.0008 per 60 Hz frame). Both compile and run but were not exercised by an automated check.
+- Unticked items elsewhere in FEATURES.md have code in the earlier stages. They were not individually re-exercised in stage 8 and stay unticked.

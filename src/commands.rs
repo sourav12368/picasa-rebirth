@@ -197,7 +197,7 @@ impl Photos {
             Step(d) => self.navigate(d, cx),
             Frame(d) => {
                 if !v.loading {
-                    v.frame(d)
+                    v.frame(d, &self.config.viewer_color)
                 }
             }
             Slide(b) => {

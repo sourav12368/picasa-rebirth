@@ -131,9 +131,9 @@ impl Editor {
         let full = if w >= 640. { 320. } else { 0. };
         full * (1. - (1. - t).powi(3))
     }
-    pub fn render(&self, src: &RgbaImage) -> RgbaImage {
+    pub fn render(&self, src: &RgbaImage, viewer: &ColorAdjustments) -> RgbaImage {
         if self.tab == 2 {
-            return effect(src, self.effect, self.amount);
+            return effects::apply_color_shader1(&effect(src, self.effect, self.amount), viewer);
         }
         let t = self.tone;
         let adj = ColorAdjustments {
@@ -150,7 +150,7 @@ impl Editor {
             opacity: t[14],
             negative: self.negative,
         };
-        let mut img = effects::apply_color_shader1(src, &adj);
+        let mut img = effects::apply_color_shader1(src, &effects::combine_adjustments(&adj, viewer));
         if t[..3].iter().any(|&v| v != 0.) {
             for p in img.pixels_mut() {
                 let l = (p[0] as f32 * 0.299 + p[1] as f32 * 0.587 + p[2] as f32 * 0.114) / 255.;
@@ -274,7 +274,7 @@ impl Photos {
     }
     fn sync_edit(&mut self) {
         if let Some(img) = self.pixels() {
-            let s = Surface::make(img);
+            let s = Surface::graded(img, &self.config.viewer_color);
             self.viewer.replace(s);
             if self.viewer.fit {
                 self.viewer.set_fit(true, self.config.stretch, false)
@@ -520,6 +520,13 @@ impl Photos {
             _ => {}
         }
     }
+    pub fn regrade(&mut self) {
+        if self.edit.preview {
+            self.preview_edit(true)
+        } else {
+            self.sync_edit()
+        }
+    }
     pub fn preview_edit(&mut self, force: bool) {
         if !force
             && self
@@ -539,12 +546,12 @@ impl Photos {
             ))
         }
         let src = self.edit.base_thumb.as_ref().unwrap();
-        let out = if self.edit.tool == "Straighten" {
-            ops::rotate_and_crop_same_size(src, self.edit.angle as f64)
+        let grade = &self.config.viewer_color;
+        let mut s = if self.edit.tool == "Straighten" {
+            Surface::graded(&ops::rotate_and_crop_same_size(src, self.edit.angle as f64), grade)
         } else {
-            self.edit.render(src)
+            Surface::make(&self.edit.render(src, grade))
         };
-        let mut s = Surface::make(&out);
         if let Some(prev) = &self.viewer.surface {
             s.size = prev.size
         }
@@ -594,7 +601,7 @@ impl Photos {
                 }
                 out
             }
-            "Auto enhance" | "" => self.edit.render(i),
+            "Auto enhance" | "" => self.edit.render(i, &ColorAdjustments::default()),
             _ => return,
         };
         let colour = e.tab == 1 || e.tool == "Auto enhance";
@@ -878,6 +885,20 @@ mod tests {
                 assert!((r.w as f64 / r.h as f64 - ratio).abs() < 0.02)
             }
         }
+    }
+    #[test]
+    fn viewer_colour_grades_preview_not_export() {
+        let src = RgbaImage::from_pixel(2, 2, Rgba([100, 100, 100, 255]));
+        let viewer = ColorAdjustments {
+            brightness: 0.2,
+            ..Default::default()
+        };
+        let mut e = Editor::new();
+        e.tone[3] = 0.2;
+        let plain = e.render(&src, &ColorAdjustments::default());
+        let graded = e.render(&src, &viewer);
+        assert!(graded.get_pixel(0, 0)[0] > plain.get_pixel(0, 0)[0]);
+        assert_eq!(Editor::new().render(&src, &ColorAdjustments::default()), src);
     }
     #[gpui::test]
     fn edits_history_and_export(cx: &mut gpui::TestAppContext) {

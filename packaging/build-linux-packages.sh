@@ -46,7 +46,7 @@ Section: graphics
 Priority: optional
 Architecture: $ARCH
 Maintainer: Picasa Rebirth
-Description: Fast Rust/egui photo viewer with animated filmstrip and transparent overlay
+Description: Fast Rust/GPUI photo viewer with animated filmstrip and transparent overlay
 CTL
   dpkg-deb --build "$DEB_ROOT" "$ROOT_DIR/dist/picasa-rebirth_1.21.0_${ARCH}.deb"
   rm -rf "$DEB_ROOT"

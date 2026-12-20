@@ -64,8 +64,7 @@ and PNGs. Check platform icon sizes after packaging.
 
 ## Dropped (ponytail)
 
-None planned. Preserve quirks and distinguish existing platform limitations in FEATURES §16
-from regressions. Remove dead implementation only after checking serialization and call sites.
+None planned. Stage 8 drops are listed in PARITY.md.
 
 ## Implementation stages
 

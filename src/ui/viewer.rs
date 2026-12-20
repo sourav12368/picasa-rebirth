@@ -124,10 +124,16 @@ impl Photos {
                 if v.frame_time
                     .is_some_and(|t| t.elapsed().as_millis() >= delay as u128)
                 {
-                    v.frame(1)
+                    v.frame(1, &self.config.viewer_color)
                 }
                 moving = true;
             }
+        }
+        if v.slideshow && self.config.zoom_effect && !v.loading && v.surface.is_some() {
+            v.fit = false;
+            v.zoom *= 1.0008_f32.powf(dt * 60.);
+            v.target = v.zoom;
+            moving = true
         }
         if v.slideshow
             && !v.loading
@@ -505,7 +511,7 @@ impl Photos {
                     .child(overlay_chip(
                         "ov-pin",
                         if self.config.always_on_top {
-                            "Pin*".into()
+                            "Pinned".into()
                         } else {
                             "Pin".into()
                         },

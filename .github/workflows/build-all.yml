@@ -24,7 +24,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libgtk-3-dev libxkbcommon-dev \
-            libwayland-dev libgl1-mesa-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev dpkg-dev
+            libwayland-dev libgl1-mesa-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev dpkg-dev \
+            libxkbcommon-x11-dev libfontconfig1-dev libfreetype6-dev libvulkan-dev clang libclang-dev
       - name: Test and Build
         run: |
           cargo test

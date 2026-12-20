@@ -1,7 +1,7 @@
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BackgroundMode {
@@ -370,22 +370,22 @@ impl AppConfig {
         }
     }
 
+    fn read(path: &Path) -> Option<Self> {
+        Self::load_from_str(&fs::read_to_string(path).ok()?).ok()
+    }
+
+    /// An unreadable config is kept as `.json.bak` before defaults replace it.
     pub fn load() -> Self {
         let path = Self::config_path();
-        if let Ok(text) = fs::read_to_string(&path) {
-            if let Ok(cfg) = Self::load_from_str(&text) {
-                return cfg;
-            }
+        if let Some(cfg) = Self::read(&path) {
+            return cfg;
         }
-        if let Some(legacy) = Self::legacy_config_path() {
-            if let Ok(text) = fs::read_to_string(&legacy) {
-                if let Ok(cfg) = Self::load_from_str(&text) {
-                    cfg.save();
-                    return cfg;
-                }
-            }
+        if path.exists() {
+            let _ = fs::rename(&path, path.with_extension("json.bak"));
         }
-        let cfg = Self::default();
+        let cfg = Self::legacy_config_path()
+            .and_then(|p| Self::read(&p))
+            .unwrap_or_default();
         cfg.save();
         cfg
     }
@@ -485,6 +485,20 @@ mod tests {
         let json = cfg.to_editor_text();
         let reloaded = AppConfig::load_from_str(&json).unwrap();
         assert_eq!(reloaded, cfg);
+    }
+
+    #[test]
+    fn empty_corrupt_missing_and_legacy_files_are_handled() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("c.json");
+        assert!(AppConfig::read(&file).is_none());
+        for bad in ["", "{", "null", "{\"jpeg_quality\":\"high\"}"] {
+            fs::write(&file, bad).unwrap();
+            assert!(AppConfig::read(&file).is_none(), "{bad}");
+        }
+        fs::write(&file, "{\"jpeg_quality\":255,\"overlay_opacity\":9,\"unknown\":1}").unwrap();
+        let cfg = AppConfig::read(&file).unwrap();
+        assert_eq!((cfg.jpeg_quality, cfg.overlay_opacity), (100, 1.0));
     }
 
     #[test]

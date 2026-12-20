@@ -1,5 +1,6 @@
 use crate::{
     app::Photos,
+    config::ColorAdjustments,
     image_ops::{self, LoadedImageData, RingIndex},
 };
 use gpui::{point, Context, Point, RenderImage, Window};
@@ -12,6 +13,9 @@ pub struct Surface {
     pub size: Pos,
 }
 impl Surface {
+    pub fn graded(src: &image::RgbaImage, viewer: &ColorAdjustments) -> Self {
+        Self::make(&crate::effects::apply_color_shader1(src, viewer))
+    }
     pub fn make(src: &image::RgbaImage) -> Self {
         let (w, h) = src.dimensions();
         let mut rgba = if w.max(h) > 8192 {
@@ -164,11 +168,11 @@ impl Viewer {
             self.retired.push(old)
         }
     }
-    pub fn frame(&mut self, d: isize) {
+    pub fn frame(&mut self, d: isize, viewer: &ColorAdjustments) {
         if let Some(image) = &mut self.image {
             image.current_frame =
                 (image.current_frame as isize + d).rem_euclid(image.frames.len() as isize) as usize;
-            let surface = Surface::make(image.active_image());
+            let surface = Surface::graded(image.active_image(), viewer);
             self.replace(surface);
             self.frame_time = Some(Instant::now())
         }
@@ -217,6 +221,7 @@ impl Photos {
         self.viewer.files.clear();
         let generation = self.viewer.generation;
         let natural = self.config.natural_sort;
+        let subfolders = self.config.subfolders_at_folder_open;
         cx.spawn(async move |this, cx| {
             let (files, index) = cx
                 .background_executor()
@@ -225,7 +230,7 @@ impl Photos {
                         let path = &paths[0];
                         let mut files = path
                             .parent()
-                            .map(|p| image_ops::collect_images_in_folder(p, false, natural))
+                            .map(|p| image_ops::collect_images_in_folder(p, subfolders, natural))
                             .unwrap_or_default();
                         let index = files.iter().position(|p| p == path).unwrap_or_else(|| {
                             files.insert(0, path.clone());
@@ -304,6 +309,7 @@ impl Photos {
         v.zoom_box = None;
         v.strip_goal = v.ring.current() as f32;
         let generation = v.generation;
+        let grade = self.config.viewer_color.clone();
         cx.spawn(async move |this, cx| {
             let source = path.clone();
             let result = cx
@@ -312,7 +318,7 @@ impl Photos {
                     let data = image_ops::load_image_from_path(&source)?;
                     let (w, h) = data.active_image().dimensions();
                     let meta = crate::metadata::read_metadata(&source, w, h);
-                    let surface = Surface::make(data.active_image());
+                    let surface = Surface::graded(data.active_image(), &grade);
                     Ok::<_, String>((data, surface, meta))
                 })
                 .await;

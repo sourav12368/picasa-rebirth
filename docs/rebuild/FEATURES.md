@@ -54,7 +54,7 @@ Window and chrome
 
 View and navigation
 - [ ] `fit_window` (false) - left-drag moves the window instead of panning (XOR with Shift) `config.rs:187`, `ui.rs:892`
-- [ ] `fit_window_at_resize` (false) - declared, no behaviour found `config.rs:188`
+- [x] `fit_window_at_resize` (false) - declared, no behaviour found `config.rs:188`
 - [ ] `stretch` (false) - fit mode enlarges small images; Ctrl+Up sets true, Ctrl+Down sets false `config.rs:189`, `app.rs:667`, `app.rs:1700`, `app.rs:1715`
 - [ ] `loop_images` (true) - ring wraps `config.rs:190`
 - [ ] `random_order` (false) `config.rs:191`
@@ -63,7 +63,7 @@ View and navigation
 - [ ] `wheel_step` (false) - wheel switches images instead of zooming `config.rs:195`, `ui.rs:853-858`
 - [ ] `exit_by_escape` (false) `config.rs:196`
 - [ ] `max_step_hz` (20; menu 20/10/5/2/1) - throttle for next/prev `config.rs:212`, `app.rs:579-587`
-- [ ] `scaling_threshold` (2.0) - zoom >= this uses NEAREST sampling when not animating `config.rs:215`, `app.rs:899-901`
+- [ ] `scaling_threshold` (2.0) - zoom >= this uses NEAREST sampling when not animating `config.rs:215`, `app.rs:899-901` **Dropped in stage 8**: GPUI 0.3 `paint_image` has no sampler choice; slider removed, field still read for legacy JSON.
 - [ ] `natural_sort` (true), `subfolders_at_folder_open` (false) `config.rs:218`, `config.rs:182`
 - [ ] `auto_hide_prev_next` (true) - edge arrows only appear within 70 px of left/right edge `config.rs:201`, `ui.rs:1099-1102`
 
@@ -78,13 +78,13 @@ Slideshow and tools
 - [ ] `slideshow_start` (false) `config.rs:211`, `app.rs:347`
 - [ ] `eraser_size` ([30,30], wheel +-4 clamp 1..=1000) `config.rs:213`, `ui.rs:839-845`
 - [ ] `remover_size` ([1,1], wheel +-1 clamp 1..=100) `config.rs:214`, `ui.rs:846-852`
-- [ ] `viewer_color: ColorAdjustments` - global viewer colour correction combined with per-image colour `config.rs:222`, `effects.rs:130-145`
+- [x] `viewer_color: ColorAdjustments` - global viewer colour correction combined with per-image colour `config.rs:222`, `effects.rs:130-145`
 
 I/O and prompts
 - [ ] `jpeg_quality` (90; slider 10..=100; clamp 1..=100 at encode) `config.rs:216`, `image_ops.rs:357`
 - [ ] `default_save_format` (".png") `config.rs:217`
-- [ ] `save_dialog_disable` (false) - declared, unused `config.rs:220`
-- [ ] `refresh_image_if_edited` (true) - declared, unused `config.rs:221`
+- [x] `save_dialog_disable` (false) - declared, unused `config.rs:220`
+- [x] `refresh_image_if_edited` (true) - declared, unused `config.rs:221`
 - [ ] `last_directory` ("") - set on open, used as initial dialog dir `config.rs:224`
 - [ ] `never_ask_trash`, `never_ask_perm_delete` (false) - suppress delete prompts `config.rs:225-226`
 - [ ] `active_keymap_path` (None) - keymap auto-loaded at start `config.rs:227`, `app.rs:238-242`
@@ -228,7 +228,7 @@ Welcome / no-image view `ui.rs:693-799` `[EGUI]`
 Colour Adjustment window `ui.rs:2216-2245`, `ui.rs:2937-2956` `[EGUI]`
 - [ ] Sliders: Brightness -0.5..0.5 step 0.01; Contrast -1..1 step 0.02; Hue -180..180 step 2; Saturation 0..2 step 0.02; Gamma 0..2 step 0.02; Temperature -0.6..0.6 step 0.005; Tint -0.4..0.4 step 0.005; Red/Green/Blue -1..1 step 0.02; Alpha -1..1 step 0.02 (per-image only); Negative checkbox
 - [ ] Buttons Reset (Ctrl+Q), Redo (Ctrl+W); changes mark image dirty
-- [ ] "Viewer Color Correction" window: same sliders without Alpha, Reset; persisted in `viewer_color` `ui.rs:2247-2265`
+- [x] "Viewer Color Correction" window: same sliders without Alpha, Reset; persisted in `viewer_color` `ui.rs:2247-2265`
 
 Resize window `ui.rs:2268-2327` `[EGUI]`
 - [ ] Shows current size; Lock aspect ratio; W and H text fields linked by aspect; percent slider 10..200; Ok (Ctrl+R) / Cancel; Lanczos3 `app.rs:1106-1125`, `image_ops.rs:639-641`; errors "Invalid width value" / "Invalid height value" / "Invalid dimensions"
@@ -257,8 +257,8 @@ Delete prompt `ui.rs:2739-2766`, `app.rs:1314-1357`
 - [x] "Are you sure you want to move image to the Trash?" / "...remove image permanently?"; "Never show this question again" checkbox (stored per kind); Yes / No; trash via `trash` crate, permanent via `fs::remove_file`; after delete, selects same index clamped, toast "Moved to Trash" / "Deleted permanently"
 
 Help window `ui.rs:2769-2806`, About window `ui.rs:2808-2828`, Config editor `ui.rs:2830-2866`
-- [ ] Help text (mouse, background removal, shortcuts) is static strings to be preserved/updated
-- [ ] About text names v1.21.0 Community Edition and egui/eframe (must be updated)
+- [x] Help text (mouse, background removal, shortcuts) is static strings to be preserved/updated
+- [x] About text names v1.21.0 Community Edition and egui/eframe (must be updated) (now Picasa Rebirth 2.0, GPUI 0.3.0)
 
 Theme `ui.rs:296-339` `[EGUI]`
 - [ ] Dark/Light visuals; dark window fill #161920, accent #15BCCA; light window fill #F5F6FA, accent #0A84FF; widget radius `max(corner_radius,8)`; button padding (10,4); item spacing (7,5); transparent panel fill when overlay
@@ -391,7 +391,7 @@ macOS always-on-top details (`macos_topmost`, `platform.rs:119-612`) - all via r
 - [ ] Dirty indicator `*` before filename in title `app.rs:1527`
 - [ ] Multi-frame images: PageUp/PageDown steps frames; Shift+G toggles playback `app.rs:1721-1798`
 - [ ] Texture upload: colour pipeline applied lazily when `texture_dirty`; zero-clone path when identity `app.rs:898-931`
-- [ ] Rendering of saved/copied image applies per-image colour only (not viewer colour) `app.rs:1127-1130`
+- [x] Rendering of saved/copied image applies per-image colour only (not viewer colour) `app.rs:1127-1130`
 - [ ] Config autosave on almost every toggle (`config.save()` inline)
 
 ## 14. OS APIs summary

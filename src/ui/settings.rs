@@ -143,6 +143,10 @@ impl Render for SettingsWindow {
     }
 }
 
+fn page_title(text: &'static str) -> Div {
+    div().text_size(px(20.)).font_weight(FontWeight::SEMIBOLD).child(text)
+}
+
 fn system_dark(w: &Window) -> bool {
     matches!(
         w.appearance(),
@@ -733,7 +737,6 @@ impl Photos {
             .border_color(t.separator);
         for (i, (label, glyph)) in TABS.iter().enumerate() {
             let active = i == active_tab;
-            let ent = entity.clone();
             tab_bar = tab_bar.child(
                 div()
                     .id(("set-tab", i))
@@ -749,17 +752,14 @@ impl Photos {
                     .gap(px(2.))
                     .when(active, |d| d.bg(t.tint))
                     .when(!active, |d| d.hover(move |s| s.bg(t.hover)))
-                    .on_click(move |_, _, cx| {
-                        ent.update(cx, |s, cx| {
-                            s.settings.cancel_capture();
-                            s.settings.config_editing = false;
-                            s.settings.tab = i;
-                            if i == TAB_ADVANCED && s.settings.config_draft.is_empty() {
-                                s.settings.config_draft = s.config.to_editor_text();
-                            }
-                            cx.notify();
-                        });
-                    })
+                    .on_click(Self::click(cx, move |s| {
+                        s.settings.cancel_capture();
+                        s.settings.config_editing = false;
+                        s.settings.tab = i;
+                        if i == TAB_ADVANCED && s.settings.config_draft.is_empty() {
+                            s.settings.config_draft = s.config.to_editor_text();
+                        }
+                    }))
                     .child(icon(glyph, 16., if active { t.accent_text } else { t.secondary }))
                     .child(
                         div()
@@ -828,6 +828,70 @@ impl Photos {
             )
     }
 
+    fn act(cx: &Context<Self>, f: impl Fn(&mut Photos) + 'static) -> impl Fn(&mut Window, &mut App) {
+        let ent = cx.entity();
+        move |_, cx| {
+            ent.update(cx, |s, cx| {
+                f(s);
+                cx.notify()
+            });
+        }
+    }
+
+    fn click(
+        cx: &Context<Self>,
+        f: impl Fn(&mut Photos) + 'static,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
+        let act = Self::act(cx, f);
+        move |_, w, cx| act(w, cx)
+    }
+
+    fn choice_row(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        desc: Option<&'static str>,
+        opts: &[&'static str],
+        sel: usize,
+        t: Theme,
+        dark: bool,
+        cx: &Context<Self>,
+        apply: impl Fn(&mut Photos, usize) + Clone + 'static,
+    ) -> AnyElement {
+        let ent = cx.entity();
+        let pick = move |i, _: &mut Window, cx: &mut App| {
+            ent.update(cx, |s, cx| {
+                apply(s, i);
+                s.config.save();
+                cx.notify();
+            });
+        };
+        setting_row(label, desc, segmented(id, opts, sel, t, dark, pick), t).into_any_element()
+    }
+
+    fn slider_row(
+        &self,
+        id: impl Into<ElementId>,
+        label: &'static str,
+        desc: Option<&'static str>,
+        value: f32,
+        (min, max): (f32, f32),
+        readout: String,
+        t: Theme,
+        cx: &Context<Self>,
+        apply: impl Fn(&mut Photos, f32) + 'static,
+    ) -> AnyElement {
+        let ent = cx.entity();
+        let slider = step_slider(id, value, min, max, readout, t, move |v, _, cx| {
+            ent.update(cx, |s, cx| {
+                apply(s, v);
+                s.config.save();
+                cx.notify();
+            });
+        });
+        setting_row(label, desc, slider, t).into_any_element()
+    }
+
     fn toggle_row(
         &self,
         id: &'static str,
@@ -838,17 +902,13 @@ impl Photos {
         cx: &Context<Self>,
         apply: impl Fn(&mut Photos) + 'static,
     ) -> AnyElement {
-        let ent = cx.entity();
         setting_row(
             label,
             desc,
-            toggle_switch(id, value, t, move |_, cx| {
-                ent.update(cx, |s, cx| {
-                    apply(s);
-                    s.config.save();
-                    cx.notify();
-                });
-            }),
+            toggle_switch(id, value, t, Self::act(cx, move |s| {
+                apply(s);
+                s.config.save();
+            })),
             t,
         )
         .into_any_element()
@@ -856,7 +916,6 @@ impl Photos {
 
     fn settings_general(&self, t: Theme, dark: bool, cx: &Context<Self>) -> Div {
         let c = &self.config;
-        let ent = cx.entity();
         let step_idx = STEP_RATES
             .iter()
             .position(|&r| r == c.max_step_hz)
@@ -869,18 +928,9 @@ impl Photos {
             .iter()
             .position(|&v| (v - c.slide_time_sec).abs() < 0.05)
             .unwrap_or(4);
-        let e1 = ent.clone();
-        let e2 = ent.clone();
-        let e3 = ent.clone();
-        let e4 = ent.clone();
         col()
             .gap(px(16.))
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("General"),
-            )
+            .child(page_title("General"))
             .child(section_group(
                 Some("Opening & window state"),
                 vec![
@@ -900,19 +950,7 @@ impl Photos {
                     self.toggle_row("g-esc", "Escape exits app", Some("Close immediately instead of clearing crop or leaving fullscreen"), c.exit_by_escape, t, cx, |s| s.config.exit_by_escape = !s.config.exit_by_escape),
                     self.toggle_row("g-loop", "Loop images", None, c.loop_images, t, cx, |s| s.config.loop_images = !s.config.loop_images),
                     self.toggle_row("g-rand", "Shuffle order", None, c.random_order, t, cx, |s| s.config.random_order = !s.config.random_order),
-                    setting_row(
-                        "Max step rate",
-                        Some("Hold-key navigation throttle"),
-                        segmented("g-hz", &["20", "10", "5", "2", "1"], step_idx, t, dark, move |i, _, cx| {
-                            e1.update(cx, |s, cx| {
-                                s.config.max_step_hz = STEP_RATES[i];
-                                s.config.save();
-                                cx.notify();
-                            });
-                        }),
-                        t,
-                    )
-                    .into_any_element(),
+                    self.choice_row("g-hz", "Max step rate", Some("Hold-key navigation throttle"), &["20", "10", "5", "2", "1"], step_idx, t, dark, cx, move |s, i| { s.config.max_step_hz = STEP_RATES[i]; }),
                 ],
                 t,
             ))
@@ -921,59 +959,15 @@ impl Photos {
                 vec![
                     self.toggle_row("g-ss-start", "Start slideshow on open", None, c.slideshow_start, t, cx, |s| s.config.slideshow_start = !s.config.slideshow_start),
                     self.toggle_row("g-ss-zoom", "Ken-Burns zoom effect", None, c.zoom_effect, t, cx, |s| s.config.zoom_effect = !s.config.zoom_effect),
-                    setting_row(
-                        "Interval (s)",
-                        None,
-                        segmented("g-int", &["0.1", "0.5", "1", "3", "5", "10", "20", "30"], slide_idx, t, dark, move |i, _, cx| {
-                            e2.update(cx, |s, cx| {
-                                s.config.slide_time_sec = SLIDE_INTERVALS[i];
-                                s.config.save();
-                                cx.notify();
-                            });
-                        }),
-                        t,
-                    )
-                    .into_any_element(),
+                    self.choice_row("g-int", "Interval (s)", None, &["0.1", "0.5", "1", "3", "5", "10", "20", "30"], slide_idx, t, dark, cx, move |s, i| { s.config.slide_time_sec = SLIDE_INTERVALS[i]; }),
                 ],
                 t,
             ))
             .child(section_group(
                 Some("Saving"),
                 vec![
-                    setting_row(
-                        "Default format",
-                        None,
-                        segmented("g-fmt", &SAVE_FORMATS, fmt_idx, t, dark, move |i, _, cx| {
-                            e3.update(cx, |s, cx| {
-                                s.config.default_save_format = SAVE_FORMATS[i].into();
-                                s.config.save();
-                                cx.notify();
-                            });
-                        }),
-                        t,
-                    )
-                    .into_any_element(),
-                    setting_row(
-                        "JPEG quality",
-                        None,
-                        step_slider(
-                            "g-jpg",
-                            c.jpeg_quality as f32,
-                            10.,
-                            100.,
-                            format!("{}%", c.jpeg_quality),
-                            t,
-                            move |val, _, cx| {
-                                e4.update(cx, |s, cx| {
-                                    s.config.jpeg_quality = val.round().clamp(10., 100.) as u8;
-                                    s.config.save();
-                                    cx.notify();
-                                });
-                            },
-                        ),
-                        t,
-                    )
-                    .into_any_element(),
+                    self.choice_row("g-fmt", "Default format", None, &SAVE_FORMATS, fmt_idx, t, dark, cx, move |s, i| { s.config.default_save_format = SAVE_FORMATS[i].into(); }),
+                    self.slider_row("g-jpg", "JPEG quality", None, c.jpeg_quality as f32, (10., 100.), format!("{}%", c.jpeg_quality), t, cx, move |s, val| { s.config.jpeg_quality = val.round().clamp(10., 100.) as u8; }),
                 ],
                 t,
             ))
@@ -995,62 +989,21 @@ impl Photos {
             .iter()
             .position(|&v| (v - c.interface_size).abs() < 0.05)
             .unwrap_or(1);
-        let e1 = ent.clone();
-        let e2 = ent.clone();
-        let e3 = ent.clone();
-        let e4 = ent.clone();
-        let e5 = ent.clone();
         let mut root = col()
             .gap(px(16.))
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Appearance"),
-            )
+            .child(page_title("Appearance"))
             .child(section_group(
                 Some("Theme & motion"),
                 vec![
-                    setting_row(
-                        "Theme",
-                        Some("Light default, Dark, System, or Mixed"),
-                        segmented(
-                            "a-theme",
-                            &["Light", "Dark", "System", "Mixed"],
-                            theme_idx,
-                            t,
-                            dark,
-                            move |i, _, cx| {
-                                e1.update(cx, |s, cx| {
-                                    match i {
-                                        0 => s.config.apply_theme_mode(ThemeMode::Light),
-                                        1 => s.config.apply_theme_mode(ThemeMode::Dark),
-                                        2 => s.config.follow_system_theme = true,
-                                        _ => s.config.apply_theme_mode(ThemeMode::Mixed),
-                                    }
-                                    s.config.save();
-                                    cx.notify();
-                                });
-                            },
-                        ),
-                        t,
-                    )
-                    .into_any_element(),
+                    self.choice_row("a-theme", "Theme", Some("Light default, Dark, System, or Mixed"), &["Light", "Dark", "System", "Mixed"], theme_idx, t, dark, cx, move |s, i| match i {
+                        0 => s.config.apply_theme_mode(ThemeMode::Light),
+                        1 => s.config.apply_theme_mode(ThemeMode::Dark),
+                        2 => s.config.follow_system_theme = true,
+                        _ => s.config.apply_theme_mode(ThemeMode::Mixed),
+                    }),
                     self.toggle_row("a-trans", "Reduce transparency", Some("Use solid opaque fills for chrome and glass"), c.reduce_transparency, t, cx, |s| s.config.reduce_transparency = !s.config.reduce_transparency),
                     self.toggle_row("a-anim", "Smooth zoom & slide", None, c.smooth_animations, t, cx, |s| s.config.smooth_animations = !s.config.smooth_animations),
-                    setting_row(
-                        "Interface size",
-                        None,
-                        segmented("a-scale", &["0.9×", "1.0×", "1.15×", "1.3×"], scale_idx, t, dark, move |i, _, cx| {
-                            e2.update(cx, |s, cx| {
-                                s.config.interface_size = UI_SCALES[i];
-                                s.config.save();
-                                cx.notify();
-                            });
-                        }),
-                        t,
-                    )
-                    .into_any_element(),
+                    self.choice_row("a-scale", "Interface size", None, &["0.9×", "1.0×", "1.15×", "1.3×"], scale_idx, t, dark, cx, move |s, i| s.config.interface_size = UI_SCALES[i]),
                 ],
                 t,
             ))
@@ -1060,29 +1013,8 @@ impl Photos {
                     self.toggle_row("a-tb", "Show toolbar (Ctrl+1)", None, c.show_toolbar, t, cx, |s| s.config.show_toolbar = !s.config.show_toolbar),
                     self.toggle_row("a-strip", "Show filmstrip (Ctrl+2)", None, c.show_thumbnails, t, cx, |s| s.config.show_thumbnails = !s.config.show_thumbnails),
                     self.toggle_row("a-astrip", "Auto-hide filmstrip (Ctrl+3)", None, c.auto_hide_thumbnails, t, cx, |s| s.config.auto_hide_thumbnails = !s.config.auto_hide_thumbnails),
-                    self.toggle_row("a-tanim", "Animate thumbnail loading", None, c.thumbnail_animations, t, cx, |s| s.config.thumbnail_animations = !s.config.thumbnail_animations),
                     self.toggle_row("a-arrows", "Auto-hide edge arrows", None, c.auto_hide_prev_next, t, cx, |s| s.config.auto_hide_prev_next = !s.config.auto_hide_prev_next),
-                    setting_row(
-                        "Thumbnail size",
-                        None,
-                        step_slider(
-                            "a-tsize",
-                            c.thumbnail_size,
-                            48.,
-                            160.,
-                            format!("{:.0} px", c.thumbnail_size),
-                            t,
-                            move |val, _, cx| {
-                                e3.update(cx, |s, cx| {
-                                    s.config.thumbnail_size = val.round().clamp(48., 160.);
-                                    s.config.save();
-                                    cx.notify();
-                                });
-                            },
-                        ),
-                        t,
-                    )
-                    .into_any_element(),
+                    self.slider_row("a-tsize", "Thumbnail size", None, c.thumbnail_size, (48., 160.), format!("{:.0} px", c.thumbnail_size), t, cx, move |s, val| { s.config.thumbnail_size = val.round().clamp(48., 160.); }),
                 ],
                 t,
             ))
@@ -1097,12 +1029,9 @@ impl Photos {
                         },
                         BtnKind::Secondary,
                         t,
-                        move |_, cx| {
-                            e4.update(cx, |s, cx| {
-                                s.settings.toolbar_expanded = !s.settings.toolbar_expanded;
-                                cx.notify();
-                            });
-                        },
+                        Self::act(cx, move |s| {
+                            s.settings.toolbar_expanded = !s.settings.toolbar_expanded;
+                        }),
                     ))
                     .child(button(
                         "a-cfg-vc",
@@ -1113,12 +1042,9 @@ impl Photos {
                         },
                         BtnKind::Secondary,
                         t,
-                        move |_, cx| {
-                            e5.update(cx, |s, cx| {
-                                s.settings.viewer_color_expanded = !s.settings.viewer_color_expanded;
-                                cx.notify();
-                            });
-                        },
+                        Self::act(cx, move |s| {
+                            s.settings.viewer_color_expanded = !s.settings.viewer_color_expanded;
+                        }),
                     )),
             );
         if self.settings.toolbar_expanded {
@@ -1133,19 +1059,15 @@ impl Photos {
                 .collect();
             let mut rows = Vec::new();
             for (i, label) in labels.into_iter().enumerate() {
-                let ent_i = ent.clone();
                 rows.push(
                     setting_row(
                         label,
                         None,
-                        toggle_switch(("tb", i), values[i], t, move |_, cx| {
-                            ent_i.update(cx, |s, cx| {
-                                let entries = toolbar_entries(&mut s.config.toolbar);
-                                *entries[i].1 = !*entries[i].1;
-                                s.config.save();
-                                cx.notify();
-                            });
-                        }),
+                        toggle_switch(("tb", i), values[i], t, Self::act(cx, move |s| {
+                            let entries = toolbar_entries(&mut s.config.toolbar);
+                            *entries[i].1 = !*entries[i].1;
+                            s.config.save();
+                        })),
                         t,
                     )
                     .into_any_element(),
@@ -1197,6 +1119,7 @@ impl Photos {
                                         _ => vc.blue = next,
                                     }
                                     s.config.save();
+                                    s.regrade();
                                     cx.notify();
                                 });
                             },
@@ -1206,34 +1129,28 @@ impl Photos {
                     .into_any_element(),
                 );
             }
-            let e_neg = ent.clone();
             rows.push(
                 setting_row(
                     "Negative",
                     None,
-                    toggle_switch("vc-neg", vc.negative, t, move |_, cx| {
-                        e_neg.update(cx, |s, cx| {
-                            s.config.viewer_color.negative = !s.config.viewer_color.negative;
-                            s.config.save();
-                            cx.notify();
-                        });
-                    }),
+                    toggle_switch("vc-neg", vc.negative, t, Self::act(cx, move |s| {
+                        s.config.viewer_color.negative = !s.config.viewer_color.negative;
+                        s.config.save();
+                        s.regrade();
+                    })),
                     t,
                 )
                 .into_any_element(),
             );
-            let e_rst = ent.clone();
             rows.push(
                 setting_row(
                     "Reset viewer colour",
                     Some("Excluded from saved and copied exports"),
-                    button("vc-reset", "Reset", BtnKind::Secondary, t, move |_, cx| {
-                        e_rst.update(cx, |s, cx| {
-                            s.config.viewer_color = Default::default();
-                            s.config.save();
-                            cx.notify();
-                        });
-                    }),
+                    button("vc-reset", "Reset", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                        s.config.viewer_color = Default::default();
+                        s.config.save();
+                        s.regrade();
+                    })),
                     t,
                 )
                 .into_any_element(),
@@ -1267,8 +1184,6 @@ impl Photos {
                 let name = crate::commands::Command::from_key(&entry.from)
                     .map(|c| c.label().to_string())
                     .unwrap_or_else(|| entry.from.display());
-                let e_sel = ent.clone();
-                let e_chip = ent.clone();
                 let e_del = ent.clone();
                 let mut chips = row().gap(px(4.));
                 if is_edit {
@@ -1290,12 +1205,9 @@ impl Photos {
                         .flex()
                         .flex_col()
                         .gap(px(3.))
-                        .on_click(move |_, _, cx| {
-                            e_sel.update(cx, |s, cx| {
-                                s.settings.keymap_selected = Some(i);
-                                cx.notify();
-                            });
-                        })
+                        .on_click(Self::click(cx, move |s| {
+                            s.settings.keymap_selected = Some(i);
+                        }))
                         .child(
                             row()
                                 .justify_between()
@@ -1314,16 +1226,13 @@ impl Photos {
                                             div()
                                                 .id(("km-chip", i))
                                                 .cursor_pointer()
-                                                .on_click(move |_, _, cx| {
-                                                    e_chip.update(cx, |s, cx| {
-                                                        s.settings.cancel_capture();
-                                                        s.settings.chip_editing = Some(i);
-                                                        s.settings.keymap_selected = Some(i);
-                                                        s.settings.keymap_status =
-                                                            "Press new key (Esc cancels)…".into();
-                                                        cx.notify();
-                                                    });
-                                                })
+                                                .on_click(Self::click(cx, move |s| {
+                                                    s.settings.cancel_capture();
+                                                    s.settings.chip_editing = Some(i);
+                                                    s.settings.keymap_selected = Some(i);
+                                                    s.settings.keymap_status =
+                                                        "Press new key (Esc cancels)…".into();
+                                                }))
                                                 .child(chips),
                                         )
                                         .child(button(
@@ -1380,13 +1289,8 @@ impl Photos {
             );
         }
         let e_rec = ent.clone();
-        let e_p1 = ent.clone();
-        let e_p2 = ent.clone();
-        let e_p3 = ent.clone();
         let e_open = ent.clone();
         let e_save = ent.clone();
-        let e_del = ent.clone();
-        let e_clr = ent.clone();
         let rec_label = match record_stage {
             1 => "Press ORIGINAL key…",
             2 => "Press NEW key…",
@@ -1394,12 +1298,7 @@ impl Photos {
         };
         col()
             .gap(px(12.))
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Keyboard shortcuts"),
-            )
+            .child(page_title("Keyboard shortcuts"))
             .child(section_group(Some("Active remaps"), remap_rows, t))
             .when(!self.settings.keymap_status.is_empty(), |d| {
                 d.child(
@@ -1442,83 +1341,58 @@ impl Photos {
                     .child(button("km-save", "Save…", BtnKind::Secondary, t, move |_, cx| {
                         e_save.update(cx, |s, cx| s.open_keymap_dialog(true, cx));
                     }))
-                    .child(button("km-del", "Delete selected", BtnKind::Secondary, t, move |_, cx| {
-                        e_del.update(cx, |s, cx| {
-                            if let Some(i) = s.settings.keymap_selected.take() {
-                                if i < s.keymap.entries.len() {
-                                    s.keymap.entries.remove(i);
-                                    s.keymap.rebuild_index();
-                                    s.settings.keymap_status = "Deleted selected remap".into();
-                                }
+                    .child(button("km-del", "Delete selected", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                        if let Some(i) = s.settings.keymap_selected.take() {
+                            if i < s.keymap.entries.len() {
+                                s.keymap.entries.remove(i);
+                                s.keymap.rebuild_index();
+                                s.settings.keymap_status = "Deleted selected remap".into();
                             }
-                            cx.notify();
-                        });
-                    }))
-                    .child(button("km-clr", "Reset all", BtnKind::Destructive, t, move |_, cx| {
-                        e_clr.update(cx, |s, cx| {
-                            s.keymap.entries.clear();
-                            s.keymap.rebuild_index();
-                            s.config.active_keymap_path = None;
-                            s.config.save();
-                            s.settings.keymap_selected = None;
-                            s.settings.keymap_status = "Cleared all remaps".into();
-                            cx.notify();
-                        });
-                    })),
+                        }
+                    })))
+                    .child(button("km-clr", "Reset all", BtnKind::Destructive, t, Self::act(cx, move |s| {
+                        s.keymap.entries.clear();
+                        s.keymap.rebuild_index();
+                        s.config.active_keymap_path = None;
+                        s.config.save();
+                        s.settings.keymap_selected = None;
+                        s.settings.keymap_status = "Cleared all remaps".into();
+                    }))),
             )
             .child(
                 row()
                     .flex_wrap()
-                    .child(button("km-p1", "Disable Space", BtnKind::Secondary, t, move |_, cx| {
-                        e_p1.update(cx, |s, cx| {
-                            s.keymap.entries = KeyRemap::preset_disable_space();
-                            s.keymap.rebuild_index();
-                            s.settings.keymap_status = "Applied preset: Disable Space".into();
-                            cx.notify();
-                        });
-                    }))
-                    .child(button("km-p2", "Exit by Escape", BtnKind::Secondary, t, move |_, cx| {
-                        e_p2.update(cx, |s, cx| {
-                            s.keymap.entries = KeyRemap::preset_exit_by_escape();
-                            s.keymap.rebuild_index();
-                            s.settings.keymap_status = "Applied preset: Exit by Escape".into();
-                            cx.notify();
-                        });
-                    }))
-                    .child(button("km-p3", "Simplify Ctrl", BtnKind::Secondary, t, move |_, cx| {
-                        e_p3.update(cx, |s, cx| {
-                            s.keymap.entries = KeyRemap::preset_simplify_ctrl();
-                            s.keymap.rebuild_index();
-                            s.settings.keymap_status =
-                                "Applied preset: Simplify Ctrl (20 bindings)".into();
-                            cx.notify();
-                        });
-                    })),
+                    .child(button("km-p1", "Disable Space", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                        s.keymap.entries = KeyRemap::preset_disable_space();
+                        s.keymap.rebuild_index();
+                        s.settings.keymap_status = "Applied preset: Disable Space".into();
+                    })))
+                    .child(button("km-p2", "Exit by Escape", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                        s.keymap.entries = KeyRemap::preset_exit_by_escape();
+                        s.keymap.rebuild_index();
+                        s.settings.keymap_status = "Applied preset: Exit by Escape".into();
+                    })))
+                    .child(button("km-p3", "Simplify Ctrl", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                        s.keymap.entries = KeyRemap::preset_simplify_ctrl();
+                        s.keymap.rebuild_index();
+                        s.settings.keymap_status =
+                            "Applied preset: Simplify Ctrl (20 bindings)".into();
+                    }))),
             )
             .child(section_group(Some("Effective shortcuts"), builtin_rows, t))
     }
 
     fn settings_overlay(&self, t: Theme, dark: bool, cx: &Context<Self>) -> Div {
         let c = &self.config;
-        let ent = cx.entity();
         let border_idx = match c.border_style {
             BorderStyle::SolidWindow => 0,
             BorderStyle::Minimal => 1,
             BorderStyle::AutoHide => 2,
             BorderStyle::SystemDefault => 3,
         };
-        let e1 = ent.clone();
-        let e2 = ent.clone();
-        let e3 = ent.clone();
-        let e4 = ent.clone();
         col()
             .gap(px(16.))
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Overlay"),
-            )
+            .child(page_title("Overlay"))
             .child(section_group(
                 Some("Window behaviour"),
                 vec![
@@ -1528,97 +1402,25 @@ impl Photos {
                     }),
                     self.toggle_row("o-move", "Move/zoom entire window (F3)", Some("Left drag moves window instead of panning"), c.fit_window, t, cx, |s| s.config.fit_window = !s.config.fit_window),
                     self.toggle_row("o-stretch", "Stretch small images", Some("Enlarge images smaller than viewport when fitting"), c.stretch, t, cx, |s| s.config.stretch = !s.config.stretch),
-                    setting_row(
-                        "Overlay opacity",
-                        Some("Below 99% forces transparent background"),
-                        step_slider(
-                            "o-alpha",
-                            c.overlay_opacity * 100.,
-                            10.,
-                            100.,
-                            format!("{:.0}%", c.overlay_opacity * 100.),
-                            t,
-                            move |val, _, cx| {
-                                e1.update(cx, |s, cx| {
-                                    let a = (val / 100.).clamp(0.10, 1.0);
+                    self.slider_row("o-alpha", "Overlay opacity", Some("Below 99% forces transparent background"), c.overlay_opacity * 100., (10., 100.), format!("{:.0}%", c.overlay_opacity * 100.), t, cx, move |s, val| { let a = (val / 100.).clamp(0.10, 1.0);
                                     s.config.overlay_opacity = a;
                                     if a < 0.99 {
                                         s.config.background = BackgroundMode::Transparent;
-                                    }
-                                    s.config.save();
-                                    cx.notify();
-                                });
-                            },
-                        ),
-                        t,
-                    )
-                    .into_any_element(),
+                                    } }),
                 ],
                 t,
             ))
             .child(section_group(
                 Some("Border & chrome"),
                 vec![
-                    setting_row(
-                        "Border style (F12)",
-                        None,
-                        segmented("o-bstyle", &["Solid", "Minimal", "Auto hide", "OS"], border_idx, t, dark, move |i, _, cx| {
-                            e2.update(cx, |s, cx| {
-                                s.config.border_style = match i {
+                    self.choice_row("o-bstyle", "Border style (F12)", None, &["Solid", "Minimal", "Auto hide", "OS"], border_idx, t, dark, cx, move |s, i| { s.config.border_style = match i {
                                     0 => BorderStyle::SolidWindow,
                                     1 => BorderStyle::Minimal,
                                     2 => BorderStyle::AutoHide,
                                     _ => BorderStyle::SystemDefault,
-                                };
-                                s.config.save();
-                                cx.notify();
-                            });
-                        }),
-                        t,
-                    )
-                    .into_any_element(),
-                    setting_row(
-                        "Border width",
-                        None,
-                        step_slider(
-                            "o-bw",
-                            c.border_width,
-                            1.,
-                            6.,
-                            format!("{:.1} px", c.border_width),
-                            t,
-                            move |val, _, cx| {
-                                e3.update(cx, |s, cx| {
-                                    s.config.border_width = (val * 2.).round() / 2.;
-                                    s.config.save();
-                                    cx.notify();
-                                });
-                            },
-                        ),
-                        t,
-                    )
-                    .into_any_element(),
-                    setting_row(
-                        "Chrome opacity",
-                        None,
-                        step_slider(
-                            "o-bar",
-                            c.bar_opacity * 100.,
-                            30.,
-                            100.,
-                            format!("{:.0}%", c.bar_opacity * 100.),
-                            t,
-                            move |val, _, cx| {
-                                e4.update(cx, |s, cx| {
-                                    s.config.bar_opacity = (val / 100.).clamp(0.30, 1.0);
-                                    s.config.save();
-                                    cx.notify();
-                                });
-                            },
-                        ),
-                        t,
-                    )
-                    .into_any_element(),
+                                }; }),
+                    self.slider_row("o-bw", "Border width", None, c.border_width, (1., 6.), format!("{:.1} px", c.border_width), t, cx, move |s, val| { s.config.border_width = (val * 2.).round() / 2.; }),
+                    self.slider_row("o-bar", "Chrome opacity", None, c.bar_opacity * 100., (30., 100.), format!("{:.0}%", c.bar_opacity * 100.), t, cx, move |s, val| { s.config.bar_opacity = (val / 100.).clamp(0.30, 1.0); }),
                     self.toggle_row("o-rad", "Rounded corners (8 px)", None, c.corner_radius > 0, t, cx, |s| {
                         s.config.corner_radius = if s.config.corner_radius > 0 { 0 } else { 8 };
                     }),
@@ -1637,13 +1439,7 @@ impl Photos {
     fn settings_advanced(&self, t: Theme, cx: &Context<Self>) -> Div {
         let c = &self.config;
         let ent = cx.entity();
-        let e_near = ent.clone();
         let e_rev = ent.clone();
-        let e_mac = ent.clone();
-        let e_edit = ent.clone();
-        let e_apply = ent.clone();
-        let e_revert = ent.clone();
-        let e_reset = ent.clone();
         let draft = if self.settings.config_draft.is_empty() {
             c.to_editor_text()
         } else {
@@ -1652,39 +1448,13 @@ impl Photos {
         let path_str = AppConfig::config_path().display().to_string();
         col()
             .gap(px(16.))
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Advanced"),
-            )
+            .child(page_title("Advanced"))
             .child(section_group(
                 Some("Prompts & rendering"),
                 vec![
                     self.toggle_row("ad-trash", "Skip Move to Trash confirmation", None, c.never_ask_trash, t, cx, |s| s.config.never_ask_trash = !s.config.never_ask_trash),
                     self.toggle_row("ad-perm", "Skip permanent delete confirmation", None, c.never_ask_perm_delete, t, cx, |s| s.config.never_ask_perm_delete = !s.config.never_ask_perm_delete),
                     self.toggle_row("ad-block", "Block config writes (read-only)", None, c.block_config_save, t, cx, |s| s.config.block_config_save = !s.config.block_config_save),
-                    setting_row(
-                        "Nearest sampling threshold",
-                        Some("Use sharp pixels above this zoom"),
-                        step_slider(
-                            "ad-near",
-                            c.scaling_threshold,
-                            1.,
-                            8.,
-                            format!("{:.1}×", c.scaling_threshold),
-                            t,
-                            move |val, _, cx| {
-                                e_near.update(cx, |s, cx| {
-                                    s.config.scaling_threshold = (val * 2.).round() / 2.;
-                                    s.config.save();
-                                    cx.notify();
-                                });
-                            },
-                        ),
-                        t,
-                    )
-                    .into_any_element(),
                 ],
                 t,
             ))
@@ -1705,12 +1475,9 @@ impl Photos {
                     setting_row(
                         "Batch macros (Ctrl+M)",
                         Some("Record, loop, save and replay key sequences"),
-                        button("ad-mac", "Open Macros…", BtnKind::Secondary, t, move |_, cx| {
-                            e_mac.update(cx, |s, cx| {
-                                s.settings.macro_open = true;
-                                cx.notify();
-                            });
-                        }),
+                        button("ad-mac", "Open Macros…", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                            s.settings.macro_open = true;
+                        })),
                         t,
                     )
                     .into_any_element(),
@@ -1765,15 +1532,12 @@ impl Photos {
                             .cursor_text()
                             .text_size(px(11.))
                             .text_color(t.label)
-                            .on_click(move |_, _, cx| {
-                                e_edit.update(cx, |s, cx| {
-                                    if s.settings.config_draft.is_empty() {
-                                        s.settings.config_draft = s.config.to_editor_text();
-                                    }
-                                    s.settings.config_editing = true;
-                                    cx.notify();
-                                });
-                            })
+                            .on_click(Self::click(cx, move |s| {
+                                if s.settings.config_draft.is_empty() {
+                                    s.settings.config_draft = s.config.to_editor_text();
+                                }
+                                s.settings.config_editing = true;
+                            }))
                             .child(if self.settings.config_editing {
                                 format!("{draft}▏")
                             } else {
@@ -1794,41 +1558,32 @@ impl Photos {
                     })
                     .child(
                         row()
-                            .child(button("ad-apply", "Apply & Save", BtnKind::Primary, t, move |_, cx| {
-                                e_apply.update(cx, |s, cx| {
-                                    match AppConfig::load_from_str(&s.settings.config_draft) {
-                                        Ok(parsed) => {
-                                            s.config = parsed;
-                                            s.config.save();
-                                            s.settings.config_draft = s.config.to_editor_text();
-                                            s.settings.config_editing = false;
-                                            s.settings.config_status = "Config updated".into();
-                                        }
-                                        Err(err) => {
-                                            s.settings.config_status = format!("JSON error: {err}");
-                                        }
+                            .child(button("ad-apply", "Apply & Save", BtnKind::Primary, t, Self::act(cx, move |s| {
+                                match AppConfig::load_from_str(&s.settings.config_draft) {
+                                    Ok(parsed) => {
+                                        s.config = parsed;
+                                        s.config.save();
+                                        s.settings.config_draft = s.config.to_editor_text();
+                                        s.settings.config_editing = false;
+                                        s.settings.config_status = "Config updated".into();
                                     }
-                                    cx.notify();
-                                });
-                            }))
-                            .child(button("ad-revert", "Revert", BtnKind::Secondary, t, move |_, cx| {
-                                e_revert.update(cx, |s, cx| {
-                                    s.settings.config_draft = s.config.to_editor_text();
-                                    s.settings.config_editing = false;
-                                    s.settings.config_status = "Reverted draft".into();
-                                    cx.notify();
-                                });
-                            }))
-                            .child(button("ad-reset", "Reset to Defaults", BtnKind::Destructive, t, move |_, cx| {
-                                e_reset.update(cx, |s, cx| {
-                                    s.config = AppConfig::default();
-                                    s.config.save();
-                                    s.settings.config_draft = s.config.to_editor_text();
-                                    s.settings.config_editing = false;
-                                    s.settings.config_status = "Reset to defaults".into();
-                                    cx.notify();
-                                });
-                            })),
+                                    Err(err) => {
+                                        s.settings.config_status = format!("JSON error: {err}");
+                                    }
+                                }
+                            })))
+                            .child(button("ad-revert", "Revert", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                                s.settings.config_draft = s.config.to_editor_text();
+                                s.settings.config_editing = false;
+                                s.settings.config_status = "Reverted draft".into();
+                            })))
+                            .child(button("ad-reset", "Reset to Defaults", BtnKind::Destructive, t, Self::act(cx, move |s| {
+                                s.config = AppConfig::default();
+                                s.config.save();
+                                s.settings.config_draft = s.config.to_editor_text();
+                                s.settings.config_editing = false;
+                                s.settings.config_status = "Reset to defaults".into();
+                            }))),
                     ),
             )
     }
@@ -1840,19 +1595,10 @@ impl Photos {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let ent = cx.entity();
-        let e_rec = ent.clone();
-        let e_delay = ent.clone();
-        let e_dfld = ent.clone();
-        let e_lstart = ent.clone();
-        let e_lend = ent.clone();
-        let e_lfld = ent.clone();
-        let e_p1 = ent.clone();
-        let e_p2 = ent.clone();
         let e_run = ent.clone();
         let e_clr = ent.clone();
         let e_open = ent.clone();
         let e_save = ent.clone();
-        let e_close = ent.clone();
         let mut steps_list = col().gap(px(4.));
         if self.macros.steps.is_empty() {
             steps_list = steps_list.child(
@@ -1908,12 +1654,9 @@ impl Photos {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Macros (Ctrl+M)"),
                     )
-                    .child(button("mac-x", "Close", BtnKind::Borderless, t, move |_, cx| {
-                        e_close.update(cx, |s, cx| {
-                            s.settings.macro_open = false;
-                            cx.notify();
-                        });
-                    })),
+                    .child(button("mac-x", "Close", BtnKind::Borderless, t, Self::act(cx, move |s| {
+                        s.settings.macro_open = false;
+                    }))),
             )
             .child(
                 row()
@@ -1931,17 +1674,14 @@ impl Photos {
                             BtnKind::Secondary
                         },
                         t,
-                        move |_, cx| {
-                            e_rec.update(cx, |s, cx| {
-                                s.macros.recording = !s.macros.recording;
-                                s.settings.macro_status = if s.macros.recording {
-                                    "Recording dispatched viewer keys…".into()
-                                } else {
-                                    "Recording stopped".into()
-                                };
-                                cx.notify();
-                            });
-                        },
+                        Self::act(cx, move |s| {
+                            s.macros.recording = !s.macros.recording;
+                            s.settings.macro_status = if s.macros.recording {
+                                "Recording dispatched viewer keys…".into()
+                            } else {
+                                "Recording stopped".into()
+                            };
+                        }),
                     ))
                     .child(button(
                         "mac-run",
@@ -1989,29 +1729,20 @@ impl Photos {
                         ),
                         BtnKind::Secondary,
                         t,
-                        move |_, cx| {
-                            e_dfld.update(cx, |s, cx| {
-                                s.settings.macro_field = Some(0);
-                                cx.notify();
-                            });
-                        },
+                        Self::act(cx, move |s| {
+                            s.settings.macro_field = Some(0);
+                        }),
                     ))
-                    .child(button("mac-dadd", "Add Delay", BtnKind::Secondary, t, move |_, cx| {
-                        e_delay.update(cx, |s, cx| {
-                            let ms = s.settings.macro_delay_input.parse::<u64>().unwrap_or(200);
-                            s.macros.steps.push(MacroStep::DelayMs(ms));
-                            s.settings.macro_field = None;
-                            s.settings.macro_status = format!("Added {ms} ms delay");
-                            cx.notify();
-                        });
-                    }))
-                    .child(button("mac-ls", "Loop Start", BtnKind::Secondary, t, move |_, cx| {
-                        e_lstart.update(cx, |s, cx| {
-                            s.macros.steps.push(MacroStep::LoopStart);
-                            s.settings.macro_status = "Added Loop start".into();
-                            cx.notify();
-                        });
-                    }))
+                    .child(button("mac-dadd", "Add Delay", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                        let ms = s.settings.macro_delay_input.parse::<u64>().unwrap_or(200);
+                        s.macros.steps.push(MacroStep::DelayMs(ms));
+                        s.settings.macro_field = None;
+                        s.settings.macro_status = format!("Added {ms} ms delay");
+                    })))
+                    .child(button("mac-ls", "Loop Start", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                        s.macros.steps.push(MacroStep::LoopStart);
+                        s.settings.macro_status = "Added Loop start".into();
+                    })))
                     .child(button(
                         "mac-lfld",
                         format!(
@@ -2021,26 +1752,20 @@ impl Photos {
                         ),
                         BtnKind::Secondary,
                         t,
-                        move |_, cx| {
-                            e_lfld.update(cx, |s, cx| {
-                                s.settings.macro_field = Some(1);
-                                cx.notify();
-                            });
-                        },
+                        Self::act(cx, move |s| {
+                            s.settings.macro_field = Some(1);
+                        }),
                     ))
-                    .child(button("mac-le", "Loop End", BtnKind::Secondary, t, move |_, cx| {
-                        e_lend.update(cx, |s, cx| {
-                            let n = s.settings.macro_loop_input.parse::<usize>().unwrap_or(1);
-                            s.macros.steps.push(MacroStep::LoopEnd(n));
-                            s.settings.macro_field = None;
-                            s.settings.macro_status = if n == 0 {
-                                "Added Loop x0 (all files)".into()
-                            } else {
-                                format!("Added Loop x{n}")
-                            };
-                            cx.notify();
-                        });
-                    })),
+                    .child(button("mac-le", "Loop End", BtnKind::Secondary, t, Self::act(cx, move |s| {
+                        let n = s.settings.macro_loop_input.parse::<usize>().unwrap_or(1);
+                        s.macros.steps.push(MacroStep::LoopEnd(n));
+                        s.settings.macro_field = None;
+                        s.settings.macro_status = if n == 0 {
+                            "Added Loop x0 (all files)".into()
+                        } else {
+                            format!("Added Loop x{n}")
+                        };
+                    }))),
             )
             .child(
                 row()
@@ -2050,30 +1775,24 @@ impl Photos {
                         "Rotate Right + Save + Next",
                         BtnKind::Secondary,
                         t,
-                        move |_, cx| {
-                            e_p1.update(cx, |s, cx| {
-                                s.macros.steps =
-                                    crate::macro_script::MacroRunnerState::preset_next_rotate_right();
-                                s.settings.macro_status =
-                                    "Loaded preset: Rotate Right + Save + Next".into();
-                                cx.notify();
-                            });
-                        },
+                        Self::act(cx, move |s| {
+                            s.macros.steps =
+                                crate::macro_script::MacroRunnerState::preset_next_rotate_right();
+                            s.settings.macro_status =
+                                "Loaded preset: Rotate Right + Save + Next".into();
+                        }),
                     ))
                     .child(button(
                         "mac-p2",
                         "Rotate Left + Save + Next",
                         BtnKind::Secondary,
                         t,
-                        move |_, cx| {
-                            e_p2.update(cx, |s, cx| {
-                                s.macros.steps =
-                                    crate::macro_script::MacroRunnerState::preset_next_rotate_left();
-                                s.settings.macro_status =
-                                    "Loaded preset: Rotate Left + Save + Next".into();
-                                cx.notify();
-                            });
-                        },
+                        Self::act(cx, move |s| {
+                            s.macros.steps =
+                                crate::macro_script::MacroRunnerState::preset_next_rotate_left();
+                            s.settings.macro_status =
+                                "Loaded preset: Rotate Left + Save + Next".into();
+                        }),
                     )),
             )
             .child(
@@ -2121,7 +1840,6 @@ impl Photos {
         size: Size<Pixels>,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let ent = cx.entity();
         let body = if about {
             col()
                 .gap(px(8.))
@@ -2203,13 +1921,10 @@ impl Photos {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(if about { "About Picasa Rebirth" } else { "Shortcuts & help (F1)" }),
                             )
-                            .child(button("ha-close", "Done", BtnKind::Primary, t, move |_, cx| {
-                                ent.update(cx, |s, cx| {
-                                    s.settings.help_open = false;
-                                    s.settings.about_open = false;
-                                    cx.notify();
-                                });
-                            })),
+                            .child(button("ha-close", "Done", BtnKind::Primary, t, Self::act(cx, move |s| {
+                                s.settings.help_open = false;
+                                s.settings.about_open = false;
+                            }))),
                     )
                     .child(body),
             )
