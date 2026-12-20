@@ -23,10 +23,10 @@ Line numbers are for the files as read at the start of the rebuild. Note `app.rs
 - [x] Windows release build is GUI subsystem (no console) `main.rs:2`
 - [x] Initial window size: saved size (min 300x300) when `remember_size`, else 1280x720 `main.rs:44-51` `[AGNOSTIC]`
 - [ ] Min inner size 120x120 (relaxed for narrow overlays) `main.rs:62`
-- [ ] Window transparent always on (`with_transparent(true)`) `main.rs:63`
+- [x] Window transparent always on (`with_transparent(true)`) `main.rs:63`
 - [ ] Decorations only when border style is `SystemDefault` and not starting native fullscreen `main.rs:64`
 - [ ] Start always-on-top when `always_on_top` `main.rs:65-69`
-- [ ] Restore position when `remember_position` and a saved pos exists `main.rs:72-76`
+- [x] Restore position when `remember_position` and a saved pos exists `main.rs:72-76`
 - [ ] Start native fullscreen only if `remember_fullscreen && was_fullscreen && !always_on_top && background != Transparent && overlay_opacity >= 0.99` `main.rs:53-57`
 - [ ] macOS: start with `ActivationPolicy::Accessory` when always-on-top and not fullscreen/screenshot `main.rs:92-105`
 - [ ] System UI font loading: first existing of SFNS/SFCompact/HelveticaNeue (macOS), Ubuntu-R/DejaVuSans/LiberationSans (Linux), segoeui (Windows) as proportional; SFNSMono/DejaVuSansMono/consola as monospace `main.rs:122-161` `[EGUI]` (font-path list is reusable data)
@@ -40,17 +40,17 @@ Location: `ProjectDirs("com","PicasaRebirth","Picasa Rebirth")` config dir, file
 
 Window and chrome
 - [ ] `block_config_save` (false) - never write config `config.rs:170`
-- [ ] `border_style` (Minimal) - SolidWindow | Minimal | AutoHide | SystemDefault; F12 cycles; labels "Solid window / Minimal / Auto hide / OS default" `config.rs:171`, `config.rs:32-57`
+- [x] `border_style` (Minimal) - SolidWindow | Minimal | AutoHide | SystemDefault; F12 cycles; labels "Solid window / Minimal / Auto hide / OS default" `config.rs:171`, `config.rs:32-57`
 - [ ] `border_width` (2.0, range 1.0..=6.0) `config.rs:172`, `ui.rs:159`
 - [ ] `bar_opacity` (0.82, range 0.30..=1.0) - top bar, toolbar, filmstrip, border alpha `config.rs:173`
 - [ ] `corner_radius` (8; menu toggles 0/8) `config.rs:174`, `ui.rs:1956-1960`
 - [ ] `dark_mode` (true), `dark_menu` (true) -> `ThemeMode` Dark/Light/Mixed via `theme_mode()`/`apply_theme_mode()` which also sets `border_color` (#3E3E46 dark/mixed, #C8C8D0 light) `config.rs:175-176`, `config.rs:362-388`
-- [ ] `border_color` ([0x3e,0x3e,0x46,0xff]); legacy #272727 is lifted to (0x4a,0x50,0x5c) at draw time `config.rs:177`, `ui.rs:199-211`
-- [ ] `background` (Black) - Black | White | Transparent | Custom([r,g,b,a]); `to_rgba()` black/white/(0,0,0,0)/custom `config.rs:6-29`
+- [x] `border_color` ([0x3e,0x3e,0x46,0xff]); legacy #272727 is lifted to (0x4a,0x50,0x5c) at draw time `config.rs:177`, `ui.rs:199-211`
+- [x] `background` (Black) - Black | White | Transparent | Custom([r,g,b,a]); `to_rgba()` black/white/(0,0,0,0)/custom `config.rs:6-29`
 - [ ] `remember_bg` (true), `remember_position` (false), `remember_size` (false), `remember_fullscreen` (false) `config.rs:179-182`
 - [ ] `window_size` ([1280,720]), `window_pos` (None), `was_fullscreen` (false) - updated every frame from `outer_rect` while not fullscreen `config.rs:183-185`, `ui.rs:135-144`
-- [ ] `always_on_top` (false) `config.rs:186`
-- [ ] `overlay_opacity` (1.0, clamp 0.10..=1.0) `config.rs:194`
+- [x] `always_on_top` (false) `config.rs:186`
+- [x] `overlay_opacity` (1.0, clamp 0.10..=1.0) `config.rs:194`
 
 View and navigation
 - [ ] `fit_window` (false) - left-drag moves the window instead of panning (XOR with Shift) `config.rs:187`, `ui.rs:892`
@@ -109,8 +109,8 @@ View
 - [x] Ctrl+Up: fit with stretch on; Ctrl+Down: fit with stretch off `app.rs:1698-1717`
 - [ ] F3: toggle `fit_window` (drag moves window) `app.rs:1867-1870`
 - [x] F5: reload current image (discards edits) `app.rs:1876`
-- [ ] F11: toggle fullscreen `app.rs:1899`
-- [ ] F12: cycle border style `app.rs:1900`
+- [x] F11: toggle fullscreen `app.rs:1899`
+- [x] F12: cycle border style `app.rs:1900`
 - [ ] Ctrl+1 toolbar, Ctrl+2 thumbnails, Ctrl+3 auto-hide thumbnails `app.rs:1747-1758`
 - [ ] Ctrl+D: toggle info overlay `app.rs:1774-1777`
 
@@ -142,10 +142,10 @@ Files and system
 
 Window/overlay
 - [ ] F4 toggle always-on-top; Alt+F4 close `app.rs:1871-1875`
-- [ ] F6 black bg (Ctrl+F6 also dark theme); F7 white bg (Ctrl+F7 also light theme); F8 transparent bg (leaves native fullscreen first) `app.rs:1877-1893`
-- [ ] Alt+Up / Alt+Down: overlay opacity +-0.05 with toast "Overlay opacity: N%" `app.rs:1692-1697`, `app.rs:1707-1712`
-- [ ] Alt+G: toggle Ghost overlay (opacity 0.58 + always on top, or back to 1.0) `app.rs:1791-1793`, `app.rs:1431-1442`
-- [ ] Backslash `\` (no mods): toggle click-through / hand-over `app.rs:1901`
+- [x] F6 black bg (Ctrl+F6 also dark theme); F7 white bg (Ctrl+F7 also light theme); F8 transparent bg (leaves native fullscreen first) `app.rs:1877-1893`
+- [x] Alt+Up / Alt+Down: overlay opacity +-0.05 with toast "Overlay opacity: N%" `app.rs:1692-1697`, `app.rs:1707-1712`
+- [x] Alt+G: toggle Ghost overlay (opacity 0.58 + always on top, or back to 1.0) `app.rs:1791-1793`, `app.rs:1431-1442`
+- [x] Backslash `\` (no mods): toggle click-through / hand-over `app.rs:1901`
 - [ ] Escape priority chain: exit_by_escape -> close; else clear crop; else close context menu; else hide info bar; else stop slideshow and (fullscreen -> exit fullscreen, else minimize) `app.rs:1902-1920`
 - [ ] Unmapped/`None` key does nothing `app.rs:1666`
 
@@ -195,10 +195,10 @@ Panel: min width 256, radius 12, position clamped to window (260 x 450 margin) `
 
 Top bar `ui.rs:1154-1379` `[EGUI]`
 - [ ] 24 px (20 when ultra-narrow < 170 px; narrow < 270 px) translucent bar with title text from `title_summary()` joined by "  |  " (app name, zoom %, `*`dirty filename, date, time, WxH, size, `[i/n]`) `app.rs:1517-1549`
-- [ ] Visible: Minimal always (not fullscreen/overlay); AutoHide on hover; SolidWindow/SystemDefault never `ui.rs:438-464`
+- [x] Visible: Minimal always (not fullscreen/overlay); AutoHide on hover; SolidWindow/SystemDefault never `ui.rs:438-464`
 - [ ] macOS: traffic-light dots Close/Minimize/Fullscreen (#FF5F57, #FFBD2E, #28C840, 11 px) `ui.rs:1192-1244`
 - [ ] Non-macOS: buttons Full/Win, `_` minimize, `[ ]` maximize/restore, `X` close `ui.rs:1345-1375`
-- [ ] Buttons: Pass (click-through), Ghost / N%, Top / Top* (always on top) `ui.rs:1297-1343`
+- [x] Buttons: Pass (click-through), Ghost / N%, Top / Top* (always on top) `ui.rs:1297-1343`
 - [ ] Drag title to move window; double-click toggles maximize; right-click opens context menu `ui.rs:1283-1295`
 - [ ] Logo glyph at left `ui.rs:1246-1249`
 
@@ -344,22 +344,22 @@ Edits (all operate on `base_rgba`, mark `dirty`)
 
 - [ ] Always on top: `set_always_on_top` sets egui window level, re-promotes 4 frames, saves config; if currently native fullscreen, converts to borderless overlay fullscreen `app.rs:1551-1569`
 - [ ] Periodic topmost re-assertion every 650 ms when on top and not native fullscreen; also on focus loss and for `topmost_promote_frames` `ui.rs:87-115`
-- [ ] Ghost overlay: `overlay_opacity < 0.95` toggles back to 1.0, else 0.58 + always on top; Alt+Up/Down +-0.05 (clamped 0.10..1.0); opacity < 0.99 forces background Transparent `app.rs:1412-1442`
-- [ ] Transparent overlay predicate: background Transparent or opacity < 0.99 `app.rs:1386-1388`
-- [ ] Image drawn with alpha `overlay_opacity` (macOS uses window alpha instead, image alpha 1.0) `ui.rs:627-631`
+- [x] Ghost overlay: `overlay_opacity < 0.95` toggles back to 1.0, else 0.58 + always on top; Alt+Up/Down +-0.05 (clamped 0.10..1.0); opacity < 0.99 forces background Transparent `app.rs:1412-1442`
+- [x] Transparent overlay predicate: background Transparent or opacity < 0.99 `app.rs:1386-1388`
+- [x] Image drawn with alpha `overlay_opacity` (macOS uses window alpha instead, image alpha 1.0) `ui.rs:627-631`
 - [ ] Transparent background hint toast when image has no alpha `app.rs:1403-1408`
-- [ ] Click-through (hand-over): window ignores mouse, forces always-on-top, `\` returns control (global hotkey on macOS, key-state poll on Windows); closes context menu; toasts; repaint every 120 ms while active `app.rs:1444-1464`, `ui.rs:67-78`
-- [ ] Overlay fullscreen: borderless window sized to monitor instead of native fullscreen (keeps transparency); saved normal rect restored on exit `app.rs:1589-1642`, `ui.rs:79-86`
-- [ ] Fullscreen toggle uses overlay path when transparent overlay or always-on-top, else native `app.rs:1594-1613`
+- [x] Click-through (hand-over): window ignores mouse, forces always-on-top, `\` returns control (global hotkey on macOS, key-state poll on Windows); closes context menu; toasts; repaint every 120 ms while active `app.rs:1444-1464`, `ui.rs:67-78`
+- [x] Overlay fullscreen: borderless window sized to monitor instead of native fullscreen (keeps transparency); saved normal rect restored on exit `app.rs:1589-1642`, `ui.rs:79-86`
+- [x] Fullscreen toggle uses overlay path when transparent overlay or always-on-top, else native `app.rs:1594-1613`
 - [ ] Decorations toggled with border style (only SystemDefault shows OS chrome) `app.rs:1571-1587`, `app.rs:1644-1651`
 - [ ] Persist size/position while not fullscreen `ui.rs:135-144`
-- [ ] Clear colour of window = transparent for overlays, else black/white/custom `ui.rs:40-55`
+- [x] Clear colour of window = transparent for overlays, else black/white/custom `ui.rs:40-55`
 - [ ] Modal-safe elevation: `ModalElevationGuard` drops macOS level while native dialogs are open `platform.rs:614-641`, used in `app.rs:1133`, `app.rs:1171`, `app.rs:1930`, `ui.rs:2421`, `ui.rs:2434`, `ui.rs:2540`, `ui.rs:2550`, `ui.rs:2680`
 
 ## 11. Theme / chrome modes
 - [ ] Theme modes Dark / Light / Mixed with associated border colours `config.rs:362-388`
-- [ ] Background modes and Ctrl+F6/F7 combined theme+background changes `app.rs:1877-1886`
-- [ ] Border styles with per-style top bar and border draw rules `ui.rs:438-464`, `ui.rs:184-226`
+- [x] Background modes and Ctrl+F6/F7 combined theme+background changes `app.rs:1877-1886`
+- [x] Border styles with per-style top bar and border draw rules `ui.rs:438-464`, `ui.rs:184-226`
 
 ## 12. Platform behaviour (`platform.rs`) - per function per OS
 

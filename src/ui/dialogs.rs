@@ -39,8 +39,70 @@ fn button(
 }
 impl Render for Photos {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_overlay(w, cx);
         let scene = self.scene(w, cx).into_any_element();
         let mut root = div().relative().size_full().child(scene);
+        let full = self.overlay.full || w.is_fullscreen();
+        let bar_shown = if self.viewer.active {
+            let idle = self
+                .viewer
+                .last_action
+                .map_or(0., |t| t.elapsed().as_secs_f32());
+            let idle_vis = self.edit.open
+                || self.screenshot
+                || idle < 2.5
+                || self.viewer.menu
+                || self.viewer.hover
+                || self.overlay.popover
+                || self.viewer.error.is_some();
+            crate::overlay::bar_shown(&self.config, full, self.overlay.top_hover, idle_vis)
+        } else {
+            true
+        };
+        if crate::overlay::border_visible(&self.config, full, bar_shown) {
+            let bw = crate::overlay::border_width_for(&self.config);
+            let col = crate::overlay::border_color_for(&self.config);
+            let radius = self.config.corner_radius as f32;
+            root = root
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .border(px(bw))
+                        .border_color(col)
+                        .rounded(px(radius)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .inset(px(bw))
+                        .border_1()
+                        .border_color(rgba(0xffffff22))
+                        .rounded(px((radius - bw).max(0.))),
+                );
+        }
+        if self.overlay.passthrough {
+            root = root.child(
+                row()
+                    .absolute()
+                    .bottom(px(8.))
+                    .w_full()
+                    .justify_center()
+                    .child(
+                        div()
+                            .max_w(px(320.))
+                            .rounded_full()
+                            .px_3()
+                            .py_1()
+                            .bg(rgba(0x1c1c1ef0))
+                            .border_1()
+                            .border_color(rgba(0x64b5f680))
+                            .text_color(rgb(0xffffff))
+                            .text_size(px(12.))
+                            .child("Press \\ to take control"),
+                    ),
+            );
+        }
         if let Some(a) = self.tools.dialog {
             if !self.dialog_focus.is_focused(w) {
                 w.focus(&self.dialog_focus, cx)

@@ -216,6 +216,7 @@ fn merge(img: &mut RgbaImage, src: &RgbaImage, rect: ops::PixelRect) {
     imageops::overlay(img, &scaled, rect.x.into(), rect.y.into());
 }
 fn confirm(msg: &str) -> bool {
+    let _pause = crate::platform::ModalElevationGuard::pause();
     rfd::MessageDialog::new()
         .set_title("Picasa Rebirth")
         .set_description(msg)
@@ -400,6 +401,7 @@ impl Photos {
                     } else {
                         &self.config.default_save_format
                     };
+                    let _pause = crate::platform::ModalElevationGuard::pause();
                     let mut picker = rfd::FileDialog::new()
                         .set_file_name(format!(
                             "{}{}",
@@ -511,6 +513,7 @@ impl Photos {
                 self.viewer.slideshow = true
             }
             Export | Rotate(_) => {
+                let _pause = crate::platform::ModalElevationGuard::pause();
                 let Some(folder) = rfd::FileDialog::new()
                     .set_title("Export copies to a folder")
                     .pick_folder()
@@ -647,6 +650,7 @@ impl Photos {
                 }
             }
             Some(Gif) => {
+                let _pause = crate::platform::ModalElevationGuard::pause();
                 let Some(mut dest) = rfd::FileDialog::new()
                     .set_file_name("animation.gif")
                     .add_filter("GIF", &["gif"])
@@ -685,6 +689,7 @@ impl Photos {
         Ok(())
     }
     pub fn save_layout(&mut self, cx: &mut Context<Self>) {
+        let _pause = crate::platform::ModalElevationGuard::pause();
         if let Some(mut dest) = rfd::FileDialog::new()
             .set_file_name("layout.png")
             .add_filter("PNG", &["png"])

@@ -10,6 +10,7 @@ mod image_ops;
 mod keymap;
 mod library;
 mod metadata;
+mod overlay;
 mod platform;
 mod ui;
 mod viewer;
@@ -109,6 +110,7 @@ fn main() -> anyhow::Result<()> {
         .run(move |cx: &mut App| {
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
+                    platform::clear_macos_topmost_window();
                     cx.quit()
                 }
             })
@@ -124,18 +126,29 @@ fn main() -> anyhow::Result<()> {
                     bounds.origin = point(px(x), px(y));
                 }
             }
+            let full = !capture_mode && overlay::native_start(&config);
+            let system = config.border_style == config::BorderStyle::SystemDefault && !full;
             cx.bind_keys(app::bindings());
             let opening = cx.open_window(
                 WindowOptions {
                     titlebar: Some(TitlebarOptions {
                         title: Some("Picasa Rebirth".into()),
-                        appears_transparent: true,
+                        appears_transparent: !system,
                         traffic_light_position: Some(point(px(16.), px(20.))),
                     }),
                     focus: !capture_mode,
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    window_background: gpui::WindowBackgroundAppearance::Transparent,
+                    window_bounds: Some(if full {
+                        WindowBounds::Fullscreen(bounds)
+                    } else {
+                        WindowBounds::Windowed(bounds)
+                    }),
                     window_min_size: Some(size(px(120.), px(120.))),
-                    window_decorations: Some(WindowDecorations::Client),
+                    window_decorations: Some(if system {
+                        WindowDecorations::Server
+                    } else {
+                        WindowDecorations::Client
+                    }),
                     ..Default::default()
                 },
                 move |window, cx| {

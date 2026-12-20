@@ -32,6 +32,7 @@ pub enum Menu {
 }
 
 pub struct Photos {
+    pub overlay: crate::overlay::Overlay,
     pub tools: crate::files::Tools,
     pub edit: crate::edit::Editor,
     pub viewer: crate::viewer::Viewer,
@@ -62,7 +63,17 @@ impl Photos {
             weak.upgrade().is_none_or(|app| app.read(cx).can_leave())
         });
         window.focus(&focus, cx);
+        if !screenshot {
+            cx.observe_window_bounds(window, |s, w, cx| s.remember_window(w, cx))
+                .detach();
+            cx.observe_window_activation(window, |s, _, cx| {
+                s.overlay.promote = 4;
+                cx.notify()
+            })
+            .detach();
+        }
         let mut app = Self {
+            overlay: crate::overlay::Overlay::new(&config),
             tools: Default::default(),
             dialog_focus: cx.focus_handle(),
             edit: crate::edit::Editor::new(),
@@ -82,6 +93,7 @@ impl Photos {
             menu: None,
             message: None,
         };
+        app.apply_screenshot_overlay_env();
         app.import(app.input.clone().into_iter().collect(), cx);
         app
     }
@@ -109,6 +121,7 @@ impl Photos {
             picker = picker.set_directory(&self.config.last_directory)
         }
         cx.spawn(async move |this, cx| {
+            let _pause = crate::platform::ModalElevationGuard::pause();
             let result = if folder {
                 picker.pick_folders().await
             } else {

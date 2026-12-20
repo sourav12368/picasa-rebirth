@@ -4,6 +4,7 @@ use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
+    Overlay(crate::overlay::Op),
     File(crate::files::Action),
     Edit,
     Library,
@@ -32,6 +33,9 @@ pub enum Command {
 impl Command {
     pub fn from_key(k: &KeyCombo) -> Option<Self> {
         use Command::*;
+        if let Some(o) = crate::overlay::Op::key(k) {
+            return Some(Overlay(o));
+        }
         if let Some(a) = crate::files::Action::key(k) {
             return Some(File(a));
         }
@@ -83,6 +87,14 @@ impl Command {
 impl Photos {
     pub fn dispatch(&mut self, cmd: Command, w: &mut Window, cx: &mut Context<Self>) {
         use Command::*;
+        if let Overlay(op) = cmd {
+            self.overlay_action(op, w, cx);
+            return;
+        }
+        if cmd == Fullscreen {
+            self.overlay_action(crate::overlay::Op::Full, w, cx);
+            return;
+        }
         if let File(a) = cmd {
             self.file_action(a, cx);
             return;
@@ -158,7 +170,7 @@ impl Photos {
                 v.snap()
             }
             Reload => self.load_current(0, cx),
-            Fullscreen => w.toggle_fullscreen(),
+            Fullscreen | Overlay(_) => unreachable!(),
             Strip | AutoStrip | Toolbar | Info | MoveWindow => {
                 let pref = match cmd {
                     Strip => &mut self.config.show_thumbnails,
@@ -175,7 +187,12 @@ impl Photos {
                     self.star(p, cx)
                 }
             }
-            More => v.menu = !v.menu,
+            More => {
+                v.menu = !v.menu;
+                if v.menu {
+                    self.overlay.popover = false
+                }
+            }
             Escape => {
                 if self.config.exit_by_escape {
                     if self.can_leave() {
@@ -183,12 +200,14 @@ impl Photos {
                     }
                 } else if v.menu {
                     v.menu = false
+                } else if self.overlay.popover {
+                    self.overlay.popover = false
                 } else if self.config.show_info_bar {
                     self.config.show_info_bar = false
                 } else {
                     v.slideshow = false;
-                    if w.is_fullscreen() {
-                        w.toggle_fullscreen()
+                    if w.is_fullscreen() || self.overlay.full {
+                        self.overlay_action(crate::overlay::Op::Full, w, cx)
                     } else {
                         w.minimize_window()
                     }

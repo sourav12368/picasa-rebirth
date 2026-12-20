@@ -561,8 +561,10 @@ impl Photos {
             .right(px(-offset))
             .top(px(if narrow {
                 (self.viewer.viewport.y * 0.38).min(190.)
+            } else if cfg!(windows) && !win.is_fullscreen() && !self.overlay.system {
+                32.
             } else {
-                40.
+                0.
             }))
             .bottom_0()
             .w(px(panel))

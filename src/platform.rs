@@ -308,7 +308,11 @@ mod macos_topmost {
             {
                 HOTKEY_REF_BACKUP.store(r2 as usize, Ordering::SeqCst);
             }
-            HOTKEY_ARMED.store(true, Ordering::SeqCst);
+            if !r1.is_null()||!r2.is_null(){HOTKEY_ARMED.store(true, Ordering::SeqCst);}else{
+CLICK_THROUGH_ENABLED.store(false, Ordering::SeqCst);
+set_ignores_mouse_events_now(false);
+PASSTHROUGH_RETURN_REQ.store(true,Ordering::SeqCst);
+}
         }
     }
 
@@ -625,6 +629,312 @@ mod macos_topmost {
     }
 }
 
+#[cfg(target_os = "windows")]
+mod win32 {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, AtomicUsize, Ordering};
+    use std::sync::Mutex;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_TOPMOST: isize = 0x0000_0008;
+    const WS_EX_TRANSPARENT: isize = 0x0000_0020;
+    const WS_EX_LAYERED: isize = 0x0008_0000;
+    const HWND_TOPMOST: isize = -1;
+    const HWND_NOTOPMOST: isize = -2;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+    const SWP_SHOWWINDOW: u32 = 0x0040;
+    const MONITOR_DEFAULTTONEAREST: u32 = 2;
+    const VK_OEM_5: i32 = 0xDC;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct WinRect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    #[repr(C)]
+    struct MonitorInfo {
+        cb_size: u32,
+        rc_monitor: WinRect,
+        rc_work: WinRect,
+        dw_flags: u32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowLongPtrW(hwnd: *mut c_void, n_index: i32) -> isize;
+        fn SetWindowLongPtrW(hwnd: *mut c_void, n_index: i32, dw_new_long: isize) -> isize;
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            hwnd_insert_after: isize,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+        fn GetAsyncKeyState(v_key: i32) -> i16;
+        fn GetWindowRect(hwnd: *mut c_void, lp_rect: *mut WinRect) -> i32;
+        fn MonitorFromWindow(hwnd: *mut c_void, dw_flags: u32) -> *mut c_void;
+        fn GetMonitorInfoW(h_monitor: *mut c_void, lpmi: *mut MonitorInfo) -> i32;
+    }
+
+    static WIN_HWND: AtomicIsize = AtomicIsize::new(0);
+    static WIN_TOP_MOST: AtomicBool = AtomicBool::new(false);
+    static WIN_PASSTHROUGH: AtomicBool = AtomicBool::new(false);
+    static WIN_PREV_LAYERED: AtomicBool = AtomicBool::new(false);
+    static WIN_PREV_DOWN: AtomicBool = AtomicBool::new(false);
+    static WIN_ARM_AT: AtomicU64 = AtomicU64::new(0);
+    pub static MODAL_PAUSE_DEPTH: AtomicUsize = AtomicUsize::new(0);
+    static PREV_BOUNDS: Mutex<Option<WinRect>> = Mutex::new(None);
+
+    fn now_ms() -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    }
+
+    pub fn hwnd(frame: &gpui::Window) -> Option<*mut c_void> {
+        match HasWindowHandle::window_handle(frame).ok()?.as_raw() {
+            RawWindowHandle::Win32(w) => {
+                let ptr = w.hwnd.get() as *mut c_void;
+                WIN_HWND.store(ptr as isize, Ordering::SeqCst);
+                Some(ptr)
+            }
+            _ => None,
+        }
+    }
+
+    fn effective_insert_after() -> isize {
+        if WIN_TOP_MOST.load(Ordering::SeqCst) && MODAL_PAUSE_DEPTH.load(Ordering::SeqCst) == 0 {
+            HWND_TOPMOST
+        } else {
+            HWND_NOTOPMOST
+        }
+    }
+
+    pub fn set_modal_pause(paused: bool) {
+        let raw = WIN_HWND.load(Ordering::SeqCst);
+        if raw == 0 || !WIN_TOP_MOST.load(Ordering::SeqCst) {
+            return;
+        }
+        let insert_after = if paused { HWND_NOTOPMOST } else { HWND_TOPMOST };
+        unsafe {
+            SetWindowPos(
+                raw as *mut c_void,
+                insert_after,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+
+    pub fn set_click_through(frame: &gpui::Window, enable: bool) -> Result<(), &'static str> {
+        let hwnd = hwnd(frame).ok_or("Native window handle unavailable")?;
+        unsafe {
+            let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let next = if enable {
+                WIN_PREV_LAYERED.store((cur & WS_EX_LAYERED) != 0, Ordering::SeqCst);
+                cur | WS_EX_LAYERED | WS_EX_TRANSPARENT
+            } else {
+                let mut cleared = cur & !WS_EX_TRANSPARENT;
+                if !WIN_PREV_LAYERED.load(Ordering::SeqCst) {
+                    cleared &= !WS_EX_LAYERED;
+                }
+                cleared
+            };
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+            SetWindowPos(
+                hwnd,
+                effective_insert_after(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+            let actual = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            if ((actual & WS_EX_TRANSPARENT) != 0) != enable {
+                WIN_PASSTHROUGH.store(false, Ordering::SeqCst);
+                WIN_ARM_AT.store(0, Ordering::SeqCst);
+                return Err("OS rejected click-through window style");
+            }
+        }
+        WIN_PASSTHROUGH.store(enable, Ordering::SeqCst);
+        WIN_ARM_AT.store(if enable { now_ms() + 180 } else { 0 }, Ordering::SeqCst);
+        if enable {
+            // Drain any press-edge bit from the enabling `\` chord.
+            let _ = unsafe { GetAsyncKeyState(VK_OEM_5) };
+            WIN_PREV_DOWN.store(true, Ordering::SeqCst);
+        } else {
+            WIN_PREV_DOWN.store(false, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+
+    pub fn poll_passthrough_return() -> bool {
+        let state = unsafe { GetAsyncKeyState(VK_OEM_5) as u16 };
+        let down = (state & 0x8000) != 0;
+        let pressed_since_last = (state & 0x0001) != 0;
+        let prev = WIN_PREV_DOWN.swap(down, Ordering::SeqCst);
+        if !WIN_PASSTHROUGH.load(Ordering::SeqCst) || now_ms() < WIN_ARM_AT.load(Ordering::SeqCst) {
+            return false;
+        }
+        pressed_since_last || (down && !prev)
+    }
+
+    pub fn apply_topmost(frame: &gpui::Window, always_on_top: bool, native_fullscreen: bool, reorder: bool) {
+        let Some(hwnd) = hwnd(frame) else {
+            return;
+        };
+        let want_top = always_on_top && !native_fullscreen;
+        WIN_TOP_MOST.store(want_top, Ordering::SeqCst);
+        if !reorder && want_top {
+            return;
+        }
+        let insert_after = if want_top && MODAL_PAUSE_DEPTH.load(Ordering::SeqCst) == 0 {
+            HWND_TOPMOST
+        } else {
+            HWND_NOTOPMOST
+        };
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                insert_after,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+    }
+
+    pub fn apply_overlay_fullscreen_bounds(frame: &gpui::Window, enable: bool) {
+        let Some(hwnd) = hwnd(frame) else {
+            return;
+        };
+        unsafe {
+            if enable {
+                let mut cur = WinRect { left: 0, top: 0, right: 0, bottom: 0 };
+                if GetWindowRect(hwnd, &mut cur) != 0 {
+                    if let Ok(mut guard) = PREV_BOUNDS.lock() {
+                        if guard.is_none() {
+                            *guard = Some(cur);
+                        }
+                    }
+                }
+                let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                let mut info = MonitorInfo {
+                    cb_size: std::mem::size_of::<MonitorInfo>() as u32,
+                    rc_monitor: WinRect { left: 0, top: 0, right: 0, bottom: 0 },
+                    rc_work: WinRect { left: 0, top: 0, right: 0, bottom: 0 },
+                    dw_flags: 0,
+                };
+                if !mon.is_null() && GetMonitorInfoW(mon, &mut info) != 0 {
+                    let r = info.rc_monitor;
+                    SetWindowPos(
+                        hwnd,
+                        effective_insert_after(),
+                        r.left,
+                        r.top,
+                        (r.right - r.left).max(120),
+                        (r.bottom - r.top).max(120),
+                        SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                    );
+                }
+            } else if let Ok(mut guard) = PREV_BOUNDS.lock() {
+                if let Some(r) = guard.take() {
+                    SetWindowPos(
+                        hwnd,
+                        effective_insert_after(),
+                        r.left,
+                        r.top,
+                        (r.right - r.left).max(120),
+                        (r.bottom - r.top).max(120),
+                        SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                    );
+                }
+            }
+        }
+    }
+
+    pub fn clear_state() {
+        WIN_PASSTHROUGH.store(false, Ordering::SeqCst);
+        WIN_ARM_AT.store(0, Ordering::SeqCst);
+        WIN_TOP_MOST.store(false, Ordering::SeqCst);
+        WIN_HWND.store(0, Ordering::SeqCst);
+    }
+
+    #[allow(dead_code)]
+    pub fn ex_flags(frame: &gpui::Window) -> Option<(bool, bool)> {
+        let hwnd = hwnd(frame)?;
+        let cur = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+        Some(((cur & WS_EX_TOPMOST) != 0, (cur & WS_EX_TRANSPARENT) != 0))
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod win_tests {
+    use super::*;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn modal_elevation_guard_refcounts() {
+        assert_eq!(win32::MODAL_PAUSE_DEPTH.load(Ordering::SeqCst), 0);
+        let g1 = ModalElevationGuard::pause();
+        assert_eq!(win32::MODAL_PAUSE_DEPTH.load(Ordering::SeqCst), 1);
+        let g2 = ModalElevationGuard::pause();
+        assert_eq!(win32::MODAL_PAUSE_DEPTH.load(Ordering::SeqCst), 2);
+        drop(g1);
+        assert_eq!(win32::MODAL_PAUSE_DEPTH.load(Ordering::SeqCst), 1);
+        drop(g2);
+        assert_eq!(win32::MODAL_PAUSE_DEPTH.load(Ordering::SeqCst), 0);
+    }
+}
+
+pub fn is_wayland() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        std::env::var_os("WAYLAND_DISPLAY").is_some()
+            || std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s.eq_ignore_ascii_case("wayland"))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+pub fn passthrough_supported() -> Result<(), &'static str> {
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        Ok(())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if is_wayland() {
+            return Err("Click-through is unavailable on Wayland");
+        }
+        Err("Click-through recovery hotkey is unavailable on this desktop")
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        Err("Click-through is unavailable on this platform")
+    }
+}
+
 /// Temporarily lowers always-on-top elevation while native OS file open/save dialogs are visible
 /// so modal dialogs never get trapped behind the `1500` overlay.
 pub struct ModalElevationGuard;
@@ -636,6 +946,13 @@ impl ModalElevationGuard {
             use std::sync::atomic::Ordering;
             if macos_topmost::MODAL_PAUSE_DEPTH.fetch_add(1, Ordering::SeqCst) == 0 {
                 unsafe { macos_topmost::set_level_for_modal_pause(true) };
+            }
+        }
+        #[cfg(target_os = "windows")]
+        {
+            use std::sync::atomic::Ordering;
+            if win32::MODAL_PAUSE_DEPTH.fetch_add(1, Ordering::SeqCst) == 0 {
+                win32::set_modal_pause(true);
             }
         }
         Self
@@ -651,6 +968,13 @@ impl Drop for ModalElevationGuard {
                 unsafe { macos_topmost::set_level_for_modal_pause(false) };
             }
         }
+        #[cfg(target_os = "windows")]
+        {
+            use std::sync::atomic::Ordering;
+            if win32::MODAL_PAUSE_DEPTH.fetch_sub(1, Ordering::SeqCst) == 1 {
+                win32::set_modal_pause(false);
+            }
+        }
     }
 }
 
@@ -664,11 +988,15 @@ pub fn clear_macos_topmost_window() {
         macos_topmost::TARGET_NS_WINDOW.store(0, Ordering::SeqCst);
         macos_topmost::TARGET_NS_VIEW.store(0, Ordering::SeqCst);
     }
+    #[cfg(target_os = "windows")]
+    {
+        win32::clear_state();
+    }
 }
 
 /// Enables or disables native click-through screen control handover so clicks go directly
 /// to the app underneath (e.g. YouTube fullscreen) while Picasa Rebirth floats above.
-pub fn set_click_through_passthrough(frame: &gpui::Window, enable: bool) {
+pub fn set_click_through_passthrough(frame: &gpui::Window, enable: bool) -> Result<(), &'static str> {
     #[cfg(target_os = "macos")]
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -682,17 +1010,17 @@ pub fn set_click_through_passthrough(frame: &gpui::Window, enable: bool) {
             fn objc_msgSend();
         }
 
-        if let Ok(handle) = HasWindowHandle::window_handle(frame) {
-            if let RawWindowHandle::AppKit(appkit) = handle.as_raw() {
-                let ns_view = appkit.ns_view.as_ptr();
-                if !ns_view.is_null() {
-                    unsafe {
-                        let send0_ptr: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
-                            std::mem::transmute(objc_msgSend as *const ());
-                        let ns_win = send0_ptr(ns_view, sel_registerName(c"window".as_ptr()));
-                        if !ns_win.is_null() {
-                            macos_topmost::TARGET_NS_WINDOW.store(ns_win as usize, Ordering::SeqCst);
-                        }
+        let handle = HasWindowHandle::window_handle(frame)
+            .map_err(|_| "Native window handle unavailable")?;
+        if let RawWindowHandle::AppKit(appkit) = handle.as_raw() {
+            let ns_view = appkit.ns_view.as_ptr();
+            if !ns_view.is_null() {
+                unsafe {
+                    let send0_ptr: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+                        std::mem::transmute(objc_msgSend as *const ());
+                    let ns_win = send0_ptr(ns_view, sel_registerName(c"window".as_ptr()));
+                    if !ns_win.is_null() {
+                        macos_topmost::TARGET_NS_WINDOW.store(ns_win as usize, Ordering::SeqCst);
                     }
                 }
             }
@@ -711,58 +1039,18 @@ pub fn set_click_through_passthrough(frame: &gpui::Window, enable: bool) {
                 macos_topmost::set_ignores_mouse_events_now(false);
             }
         }
+        Ok(())
     }
 
     #[cfg(target_os = "windows")]
     {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        use std::ffi::c_void;
-        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-        use std::time::{SystemTime, UNIX_EPOCH};
-
-        pub(crate) static WIN_PASSTHROUGH: AtomicBool = AtomicBool::new(false);
-        pub(crate) static WIN_ARM_AT: AtomicU64 = AtomicU64::new(0);
-
-        #[link(name = "user32")]
-        extern "system" {
-            fn GetWindowLongPtrW(hwnd: *mut c_void, n_index: i32) -> isize;
-            fn SetWindowLongPtrW(hwnd: *mut c_void, n_index: i32, dw_new_long: isize) -> isize;
-            fn SetWindowPos(
-                hwnd: *mut c_void,
-                hwnd_insert_after: isize,
-                x: i32,
-                y: i32,
-                cx: i32,
-                cy: i32,
-                flags: u32,
-            ) -> i32;
-        }
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
-        WIN_PASSTHROUGH.store(enable, Ordering::SeqCst);
-        WIN_ARM_AT.store(if enable { now + 180 } else { 0 }, Ordering::SeqCst);
-        if let Ok(handle) = HasWindowHandle::window_handle(frame) {
-            if let RawWindowHandle::Win32(w) = handle.as_raw() {
-                let hwnd = w.hwnd.get() as *mut c_void;
-                unsafe {
-                    let cur = GetWindowLongPtrW(hwnd, -20); // GWL_EXSTYLE
-                    let next = if enable {
-                        cur | 0x0008_0000 | 0x0000_0020 // WS_EX_LAYERED | WS_EX_TRANSPARENT
-                    } else {
-                        cur & !0x0000_0020
-                    };
-                    SetWindowLongPtrW(hwnd, -20, next);
-                    SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0020);
-                }
-            }
-        }
+        win32::set_click_through(frame, enable)
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = (frame, enable);
+        passthrough_supported()
     }
 }
 
@@ -777,15 +1065,7 @@ pub fn poll_passthrough_return() -> bool {
 
     #[cfg(target_os = "windows")]
     {
-        #[link(name = "user32")]
-        extern "system" {
-            fn GetAsyncKeyState(v_key: i32) -> i16;
-        }
-        use std::sync::atomic::{AtomicBool, Ordering};
-        static PREV_DOWN: AtomicBool = AtomicBool::new(false);
-        let down = unsafe { (GetAsyncKeyState(0xDC) as u16 & 0x8000) != 0 }; // VK_OEM_5 (\)
-        let prev = PREV_DOWN.swap(down, Ordering::SeqCst);
-        down && !prev
+        win32::poll_passthrough_return()
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -860,7 +1140,7 @@ pub fn apply_always_on_top_over_fullscreen(
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         let _ = (transparent_window, window_alpha);
-        if !always_on_top || native_fullscreen || !reorder {
+        if native_fullscreen || !reorder || is_wayland() {
             return;
         }
         let Ok(handle) = HasWindowHandle::window_handle(frame) else {
@@ -874,53 +1154,25 @@ pub fn apply_always_on_top_over_fullscreen(
         if let Some(id) = win_id {
             let hex_id = format!("0x{id:x}");
             let _ = Command::new("wmctrl")
-                .args(["-i", "-r", &hex_id, "-b", "add,above,stays_on_top"])
+                .args([
+                    "-i",
+                    "-r",
+                    &hex_id,
+                    "-b",
+                    if always_on_top {
+                        "add,above"
+                    } else {
+                        "remove,above"
+                    },
+                ])
                 .spawn();
         }
     }
 
     #[cfg(target_os = "windows")]
     {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        use std::ffi::c_void;
         let _ = (transparent_window, window_alpha);
-        if !reorder && always_on_top {
-            return;
-        }
-        let Ok(handle) = HasWindowHandle::window_handle(frame) else {
-            return;
-        };
-        let RawWindowHandle::Win32(win32) = handle.as_raw() else {
-            return;
-        };
-        #[link(name = "user32")]
-        extern "system" {
-            fn SetWindowPos(
-                hwnd: *mut c_void,
-                hwnd_insert_after: isize,
-                x: i32,
-                y: i32,
-                cx: i32,
-                cy: i32,
-                flags: u32,
-            ) -> i32;
-        }
-        let insert_after: isize = if always_on_top && !native_fullscreen {
-            -1 // HWND_TOPMOST
-        } else {
-            -2 // HWND_NOTOPMOST
-        };
-        unsafe {
-            SetWindowPos(
-                win32.hwnd.get() as *mut c_void,
-                insert_after,
-                0,
-                0,
-                0,
-                0,
-                0x0001 | 0x0002 | 0x0010 | 0x0040,
-            );
-        }
+        win32::apply_topmost(frame, always_on_top, native_fullscreen, reorder);
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
@@ -1019,8 +1271,19 @@ pub fn apply_overlay_fullscreen_bounds(frame: &gpui::Window, enable: bool) {
         }
     }
 
-    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    #[cfg(target_os = "windows")]
+    {
+        win32::apply_overlay_fullscreen_bounds(frame, enable);
+    }
+
+    #[cfg(not(any(all(target_os = "macos", target_arch = "aarch64"), target_os = "windows")))]
     {
         let _ = (frame, enable);
     }
+}
+
+#[cfg(target_os = "windows")]
+#[allow(dead_code)]
+pub fn window_ex_flags(frame: &gpui::Window) -> Option<(bool, bool)> {
+    win32::ex_flags(frame)
 }

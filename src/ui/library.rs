@@ -231,7 +231,33 @@ impl Photos {
                                 .gap(px(4.))
                                 .child(shortcuts)
                                 .child(notes)
-                                .child(div().ml(px(8.)).text_color(t.secondary).child("Ghost 58%")),
+                                .child(
+                                    div()
+                                        .id("welcome-ghost")
+                                        .ml(px(8.))
+                                        .px(px(8.))
+                                        .py(px(2.))
+                                        .rounded(px(6.))
+                                        .cursor_pointer()
+                                        .when(self.config.overlay_opacity < 0.99, |d| {
+                                            d.bg(t.tint).text_color(t.accent_text)
+                                        })
+                                        .when(self.config.overlay_opacity >= 0.99, |d| {
+                                            d.text_color(t.secondary)
+                                        })
+                                        .hover(move |s| s.bg(t.hover))
+                                        .child(if self.config.overlay_opacity < 0.99 {
+                                            format!(
+                                                "Ghost {:.0}%",
+                                                self.config.overlay_opacity * 100.
+                                            )
+                                        } else {
+                                            "Ghost 58%".into()
+                                        })
+                                        .on_click(cx.listener(|s, _, w, cx| {
+                                            s.overlay_action(crate::overlay::Op::Ghost, w, cx)
+                                        })),
+                                ),
                         )
                         .child(
                             div().text_size(px(12.)).text_color(t.secondary).child(
@@ -290,6 +316,52 @@ impl Photos {
                                 "Dark theme"
                             })
                             .on_click(cx.listener(|s, _, _, cx| s.toggle_theme(cx))),
+                    )
+                    .child(
+                        button("menu-pin", t)
+                            .child(if self.config.always_on_top {
+                                "Unpin window    F4"
+                            } else {
+                                "Always on top    F4"
+                            })
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.menu = None;
+                                s.overlay_action(crate::overlay::Op::Pin, w, cx)
+                            })),
+                    )
+                    .child(
+                        button("menu-ghost", t)
+                            .child(if self.config.overlay_opacity < 0.99 {
+                                format!(
+                                    "Solid overlay (was {:.0}%)    Alt+G",
+                                    self.config.overlay_opacity * 100.
+                                )
+                            } else {
+                                "Ghost overlay 58%    Alt+G".into()
+                            })
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.menu = None;
+                                s.overlay_action(crate::overlay::Op::Ghost, w, cx)
+                            })),
+                    )
+                    .child(
+                        button("menu-border", t)
+                            .child(format!(
+                                "Border: {}    F12",
+                                self.config.border_style.label()
+                            ))
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.menu = None;
+                                s.overlay_action(crate::overlay::Op::Border, w, cx)
+                            })),
+                    )
+                    .child(
+                        button("menu-full", t)
+                            .child("Fullscreen    F11")
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.menu = None;
+                                s.overlay_action(crate::overlay::Op::Full, w, cx)
+                            })),
                     );
                 if width < 180. {
                     popup = popup
@@ -449,7 +521,7 @@ impl Photos {
                         cx.notify()
                     })),
             )
-            .when(!cfg!(target_os = "macos") && !window.is_fullscreen(), |d| {
+            .when(!cfg!(target_os = "macos") && !window.is_fullscreen() && !self.overlay.system, |d| {
                 d.child(
                     row()
                         .h_full()
@@ -554,7 +626,7 @@ impl Photos {
             .text_size(px(14.))
             .line_height(px(20.))
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|s, e, _, cx| s.library_key(e, cx)))
+            .on_key_down(cx.listener(|s, e, w, cx| s.library_key(e, w, cx)))
             .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
                 if s.library.resizing && e.dragging() {
                     s.library.rail = f32::from(e.position.x).clamp(200., 320.);
@@ -826,7 +898,15 @@ impl Photos {
                     })),
             )
     }
-    fn library_key(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn library_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if !e.is_held && !self.library.searching {
+            let key = crate::keymap::KeyCombo::from_gpui(&e.keystroke);
+            if let Some(op) = crate::overlay::Op::key(&key) {
+                self.overlay_action(op, w, cx);
+                cx.stop_propagation();
+                return;
+            }
+        }
         if !e.is_held
             && !self.library.searching
             && (e.keystroke.modifiers.control || e.keystroke.modifiers.platform)

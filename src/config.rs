@@ -21,7 +21,6 @@ impl BackgroundMode {
         }
     }
 
-    #[allow(dead_code)]
     pub fn is_transparent(&self) -> bool {
         matches!(self, BackgroundMode::Transparent)
             || matches!(self, BackgroundMode::Custom([_, _, _, a]) if *a < 255)

@@ -341,6 +341,7 @@ impl Photos {
                         v.set_fit(true, s.config.stretch, false);
                         if s.screenshot {
                             s.screenshot_dialog(cx);
+                            s.apply_screenshot_overlay_env();
                             if let Ok(tab) = std::env::var("PICASA_EDIT_TAB") {
                                 s.edit_open(match tab.as_str() {
                                     "tuning" => 1,

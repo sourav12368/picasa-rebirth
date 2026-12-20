@@ -6,6 +6,7 @@ use crate::{
     app::{CloseMenu, Open as OpenAction, Photos},
     commands::Command::{self, *},
     keymap::KeyCombo,
+    overlay::{self, BackgroundModeTag, Op},
     viewer::{Pos, Surface},
 };
 use gpui::{prelude::*, *};
@@ -58,6 +59,29 @@ fn action(name: &'static str, cmd: Command, cx: &Context<Photos>) -> Stateful<Di
                 rgb(0xffffff)
             },
         ))
+}
+fn overlay_chip(
+    id: &'static str,
+    label: String,
+    active: bool,
+    op: Op,
+    cx: &Context<Photos>,
+) -> Stateful<Div> {
+    row()
+        .id(id)
+        .h(px(28.))
+        .px(px(8.))
+        .rounded_full()
+        .cursor_pointer()
+        .text_size(px(12.))
+        .when(active, |d| {
+            d.bg(rgba(0x64b5f633)).text_color(rgb(0x90caf9))
+        })
+        .when(!active, |d| {
+            d.text_color(rgb(0xffffff)).hover(|h| h.bg(rgba(0xffffff25)))
+        })
+        .child(label)
+        .on_click(cx.listener(move |s, _, w, cx| s.overlay_action(op, w, cx)))
 }
 impl Photos {
     fn viewer_tick(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -151,7 +175,7 @@ impl Photos {
             .font_family(Theme::font())
             .text_size(px(14.))
             .text_color(rgb(0xffffff))
-            .bg(rgba(u32::from_be_bytes(self.config.background.to_rgba())))
+            .bg(overlay::clear_color(&self.config))
             .on_action(cx.listener(|s, _: &CloseMenu, w, cx| s.dispatch(Escape, w, cx)))
             .on_action(cx.listener(|s, _: &OpenAction, w, cx| s.dispatch(Command::Open, w, cx)))
             .on_drop(cx.listener(|s, e: &ExternalPaths, _, cx| s.import(e.paths().to_vec(), cx)))
@@ -185,14 +209,28 @@ impl Photos {
                     }
                 }
             }))
-            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, w, cx| {
                 let p = pos(e.position);
+                if s.overlay.opacity_drag {
+                    if e.dragging() {
+                        let (x, tw) = s.overlay.slider_bounds.get();
+                        if tw > 0. {
+                            let ratio = ((p.x - x) / tw).clamp(0., 1.);
+                            s.overlay_action(Op::OpacitySet(0.10 + ratio * 0.90), w, cx);
+                        }
+                    } else {
+                        s.overlay.opacity_drag = false;
+                        cx.notify();
+                    }
+                    return;
+                }
                 if s.edit_move(p, e, cx) {
                     return;
                 }
                 let v = &mut s.viewer;
                 v.last_action = Some(Instant::now());
                 v.hover = p.y > v.viewport.y - s.config.thumbnail_size - 30.;
+                s.overlay.top_hover = p.y <= if s.config.show_toolbar { 58. } else { 26. };
                 v.edge = if p.x < 70. {
                     -1
                 } else if p.x > v.viewport.x - 70. {
@@ -215,7 +253,16 @@ impl Photos {
                     v.zoom_box = None
                 }
                 cx.notify()
-            }));
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|s, _, _, cx| {
+                    if s.overlay.opacity_drag {
+                        s.overlay.opacity_drag = false;
+                        cx.notify();
+                    }
+                }),
+            );
         let mut photo = div()
             .absolute()
             .top_0()
@@ -257,8 +304,9 @@ impl Photos {
                         cx.notify();
                         return;
                     }
-                    if s.viewer.menu {
+                    if s.viewer.menu || s.overlay.popover {
                         s.viewer.menu = false;
+                        s.overlay.popover = false;
                         cx.notify();
                         return;
                     }
@@ -275,6 +323,7 @@ impl Photos {
                 MouseButton::Left,
                 cx.listener(|s, _, _, cx| {
                     s.viewer.drag = None;
+                    s.overlay.opacity_drag = false;
                     s.edit_end();
                     cx.notify()
                 }),
@@ -340,7 +389,8 @@ impl Photos {
             )));
         }
         if let Some(surface) = &v.surface {
-            photo = photo.child(div().absolute().size_full().opacity(alpha).child(draw(
+            let img_alpha = alpha * overlay::image_alpha(&self.config);
+            photo = photo.child(div().absolute().size_full().opacity(img_alpha).child(draw(
                 surface,
                 v.zoom * scale,
                 v.pan + point(offset, 0.),
@@ -368,22 +418,34 @@ impl Photos {
                 }
             });
             base = base.child(
-                glass()
+                row()
                     .absolute()
                     .top(px(height * 0.48))
-                    .left(px(width * 0.5 - 48.))
-                    .px_3()
-                    .py_1()
-                    .child(msg),
+                    .w_full()
+                    .justify_center()
+                    .px_4()
+                    .child(
+                        glass()
+                            .max_w(px((width - 32.).max(80.)))
+                            .px_3()
+                            .py_1()
+                            .overflow_hidden()
+                            .child(msg),
+                    ),
             )
         }
         let idle = v.last_action.map_or(0., |t| t.elapsed().as_secs_f32());
+        let is_full = self.overlay.full || w.is_fullscreen();
         let shown = self.edit.open
             || self.screenshot
             || idle < 2.5
             || v.menu
             || v.hover
+            || self.overlay.popover
+            || self.overlay.opacity_drag
             || v.error.is_some();
+        let top_shown = overlay::bar_shown(&self.config, is_full, self.overlay.top_hover, shown);
+        let pct = (self.config.overlay_opacity.clamp(0.10, 1.0) * 100.).round() as u32;
         let name = v
             .current()
             .and_then(|p| p.file_name())
@@ -396,7 +458,7 @@ impl Photos {
             v.ring.current() + 1,
             v.files.len()
         );
-        if shown {
+        if top_shown {
             let mut bar = row()
                 .absolute()
                 .top_0()
@@ -404,7 +466,7 @@ impl Photos {
                 .w_full()
                 .h(px(48.))
                 .px(px(10.))
-                .gap_3()
+                .gap_2()
                 .when(cfg!(target_os = "macos"), |d| d.pl(px(78.)))
                 .child(
                     glass()
@@ -412,8 +474,8 @@ impl Photos {
                         .cursor_pointer()
                         .px(px(10.))
                         .h(px(32.))
-                        .child(icon("caret-left", 16., t.label))
-                        .child("Library")
+                        .child(icon("caret-left", 16., rgb(0xffffff)))
+                        .when(width >= 260., |d| d.child("Library"))
                         .on_click(cx.listener(|s, _, w, cx| s.dispatch(Library, w, cx))),
                 )
                 .child(
@@ -426,37 +488,193 @@ impl Photos {
                                 w.start_window_move()
                             }
                         })
-                        .when(width > 520., |d| {
+                        .when(width > 580., |d| {
                             d.child(glass().px_3().py_1().overflow_hidden().child(title))
                         }),
                 );
-            if !cfg!(target_os = "macos") && width > 270. {
-                bar = bar.child(
-                    glass()
+            if width >= 300. && !self.edit.open {
+                let mut group = glass().h(px(36.)).px(px(4.));
+                group = group
+                    .child(overlay_chip(
+                        "ov-pin",
+                        if self.config.always_on_top {
+                            "Pin*".into()
+                        } else {
+                            "Pin".into()
+                        },
+                        self.config.always_on_top,
+                        Op::Pin,
+                        cx,
+                    ))
+                    .child(overlay_chip(
+                        "ov-ghost",
+                        "Ghost".into(),
+                        self.config.overlay_opacity < 0.99,
+                        Op::Ghost,
+                        cx,
+                    ))
+                    .child(overlay_chip(
+                        "ov-pass",
+                        "Pass".into(),
+                        self.overlay.passthrough,
+                        Op::Pass,
+                        cx,
+                    ))
+                    .child(overlay_chip(
+                        "ov-opacity",
+                        format!("{pct}%"),
+                        self.overlay.popover,
+                        Op::Popover,
+                        cx,
+                    ));
+                bar = bar.child(group);
+            }
+            if !self.edit.open && !cfg!(target_os = "macos") && !is_full && !self.overlay.system {
+                let mut caps = glass();
+                if width >= 180. {
+                    caps = caps
                         .child(caption("minus", WindowControlArea::Min, t))
-                        .child(caption("square", WindowControlArea::Max, t))
-                        .child(caption("x", WindowControlArea::Close, t)),
-                )
+                        .child(caption(
+                            if w.is_maximized() {
+                                "copy-simple"
+                            } else {
+                                "square"
+                            },
+                            WindowControlArea::Max,
+                            t,
+                        ));
+                }
+                caps = caps.child(caption("x", WindowControlArea::Close, t));
+                bar = bar.child(caps);
             }
             base = base.child(bar);
-            if !self.edit.open && (!self.config.auto_hide_prev_next || v.edge != 0) {
-                for dir in [-1, 1] {
-                    if !self.config.auto_hide_prev_next || v.edge == dir {
-                        base = base.child(
-                            glass()
-                                .absolute()
-                                .top(px(height * 0.5 - 19.))
-                                .when(dir < 0, |d| d.left(px(12.)))
-                                .when(dir > 0, |d| d.right(px(12.)))
-                                .child(action(
-                                    if dir < 0 { "caret-left" } else { "caret-right" },
-                                    Step(dir as isize),
-                                    cx,
-                                )),
-                        )
-                    }
+        }
+        if shown && !self.edit.open && (!self.config.auto_hide_prev_next || v.edge != 0) {
+            for dir in [-1, 1] {
+                if !self.config.auto_hide_prev_next || v.edge == dir {
+                    base = base.child(
+                        glass()
+                            .absolute()
+                            .top(px(height * 0.5 - 19.))
+                            .when(dir < 0, |d| d.left(px(12.)))
+                            .when(dir > 0, |d| d.right(px(12.)))
+                            .child(action(
+                                if dir < 0 { "caret-left" } else { "caret-right" },
+                                Step(dir as isize),
+                                cx,
+                            )),
+                    )
                 }
             }
+        }
+        if self.overlay.popover && !self.edit.open {
+            let ratio = ((self.config.overlay_opacity - 0.10) / 0.90).clamp(0., 1.);
+            let track_w = 196.0_f32;
+            let slider_bounds = self.overlay.slider_bounds.clone();
+            let track = div()
+                .relative()
+                .id("ov-slider")
+                .w(px(track_w))
+                .h(px(24.))
+                .cursor_pointer()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|s, e: &MouseDownEvent, w, cx| {
+                        s.overlay.opacity_drag = true;
+                        let (x, tw) = s.overlay.slider_bounds.get();
+                        if tw > 0. {
+                            let t = ((f32::from(e.position.x) - x) / tw).clamp(0., 1.);
+                            s.overlay_action(Op::OpacitySet(0.10 + t * 0.90), w, cx);
+                        }
+                        cx.stop_propagation();
+                    }),
+                )
+                .child(
+                    canvas(
+                        move |bounds, _, _| {
+                            slider_bounds.set((
+                                f32::from(bounds.origin.x),
+                                f32::from(bounds.size.width),
+                            ));
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(10.))
+                        .left_0()
+                        .w_full()
+                        .h(px(4.))
+                        .rounded_full()
+                        .bg(rgba(0xffffff29)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(10.))
+                        .left_0()
+                        .w(px(track_w * ratio))
+                        .h(px(4.))
+                        .rounded_full()
+                        .bg(Theme::accent()),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(4.))
+                        .left(px((track_w * ratio - 8.).clamp(0., track_w - 16.)))
+                        .size(px(16.))
+                        .rounded_full()
+                        .bg(rgb(0xffffff))
+                        .shadow_sm(),
+                );
+            let mut presets = row().gap(px(4.));
+            for p in [25u32, 45, 65, 85, 100] {
+                presets = presets.child(overlay_chip(
+                    match p {
+                        25 => "ov-25",
+                        45 => "ov-45",
+                        65 => "ov-65",
+                        85 => "ov-85",
+                        _ => "ov-100",
+                    },
+                    format!("{p}"),
+                    pct == p,
+                    Op::OpacitySet(p as f32 / 100.),
+                    cx,
+                ));
+            }
+            base = base.child(
+                div()
+                    .absolute()
+                    .top(px(52.))
+                    .right(px(10.))
+                    .w(px(222.))
+                    .p(px(12.))
+                    .rounded(px(10.))
+                    .bg(rgba(0x1c1c1ef5))
+                    .border_1()
+                    .border_color(rgba(0xffffff24))
+                    .shadow_lg()
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(
+                        row()
+                            .justify_between()
+                            .text_size(px(12.))
+                            .child("Opacity")
+                            .child(format!("{pct}%")),
+                    )
+                    .child(track)
+                    .child(presets),
+            );
         }
         if self.config.show_info_bar {
             if let Some(surface) = &v.surface {
@@ -537,7 +755,7 @@ impl Photos {
                 .bottom(px(bottom + 46.))
                 .id("viewer-menu")
                 .bg(t.raised)
-                .max_h(px((height - bottom - 54.).max(50.)))
+                .max_h(px((height - bottom - 106.).max(50.)))
                 .overflow_y_scroll()
                 .rounded_lg()
                 .p_1();
@@ -559,7 +777,42 @@ impl Photos {
                 ("Star", Star),
                 ("Info", Info),
                 ("Filmstrip", Strip),
-                ("Fullscreen", Fullscreen),
+                (
+                    if self.config.always_on_top {
+                        "[x] Always on top    F4"
+                    } else {
+                        "Always on top    F4"
+                    },
+                    Overlay(Op::Pin),
+                ),
+                (
+                    if self.config.overlay_opacity < 0.99 {
+                        "[x] Ghost overlay    Alt+G"
+                    } else {
+                        "Ghost overlay 58%    Alt+G"
+                    },
+                    Overlay(Op::Ghost),
+                ),
+                ("Opacity slider…", Overlay(Op::Popover)),
+                (
+                    if self.overlay.passthrough {
+                        "[x] Hand over control    \\"
+                    } else {
+                        "Hand over control    \\"
+                    },
+                    Overlay(Op::Pass),
+                ),
+                ("Black background    F6", Overlay(Op::Background(BackgroundModeTag::Black))),
+                ("White background    F7", Overlay(Op::Background(BackgroundModeTag::White))),
+                ("Transparent bg    F8", Overlay(Op::Background(BackgroundModeTag::Transparent))),
+                ("Dark theme    Ctrl+F6", Overlay(Op::Theme(crate::config::ThemeMode::Dark))),
+                ("Light theme    Ctrl+F7", Overlay(Op::Theme(crate::config::ThemeMode::Light))),
+                ("Mixed theme", Overlay(Op::Theme(crate::config::ThemeMode::Mixed))),
+                ("Cycle border    F12", Overlay(Op::Border)),
+                ("Rounded corners", Overlay(Op::CornerRadius)),
+                ("Move/zoom window    F3", MoveWindow),
+                ("Fullscreen    F11", Fullscreen),
+                ("Exit    Alt+F4", Overlay(Op::Close)),
             ] {
                 menu = menu.child(
                     row()
@@ -572,6 +825,27 @@ impl Photos {
                         .child(label)
                         .on_click(cx.listener(move |s, _, w, cx| s.dispatch(cmd, w, cx))),
                 )
+            }
+            if width < 180. {
+                for (label, min) in [("Minimize", true), ("Zoom", false)] {
+                    menu = menu.child(
+                        row()
+                            .id(label)
+                            .cursor_pointer()
+                            .rounded_md()
+                            .hover(move |h| h.bg(t.hover))
+                            .px_3()
+                            .h(px(28.))
+                            .child(label)
+                            .on_click(move |_, w, _| {
+                                if min {
+                                    w.minimize_window()
+                                } else {
+                                    w.zoom_window()
+                                }
+                            }),
+                    );
+                }
             }
             base = base.child(menu)
         }
@@ -625,7 +899,25 @@ impl Photos {
             base = base.child(film)
         }
         if self.edit.open {
-            base = base.child(self.edit_panel(w, cx))
+            base = base.child(self.edit_panel(w, cx));
+            if !cfg!(target_os = "macos") && !is_full && !self.overlay.system {
+                let mut caps = row().absolute().top_0().right_0().h(px(32.)).bg(rgba(0x1c1c1ef5));
+                if width >= 180. {
+                    caps = caps
+                        .child(caption("minus", WindowControlArea::Min, t))
+                        .child(caption(
+                            if w.is_maximized() {
+                                "copy-simple"
+                            } else {
+                                "square"
+                            },
+                            WindowControlArea::Max,
+                            t,
+                        ));
+                }
+                caps = caps.child(caption("x", WindowControlArea::Close, t));
+                base = base.child(caps);
+            }
         }
         base
     }
