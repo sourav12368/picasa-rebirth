@@ -27,8 +27,8 @@ Grab the latest build from the [**Releases page**](https://github.com/sourav1236
 | Your system | Download | Notes |
 |---|---|---|
 | **Windows** 10 / 11 | `PicasaRebirth-Windows.zip` | Unzip and run `PicasaRebirth.exe` |
-| **macOS** | `PicasaRebirth-macOS.zip` | Move the app to Applications |
-| **Linux** | `PicasaRebirth-Linux.zip` | Contains a `.deb` package and a binary `tar.gz` |
+| **macOS** | Coming soon | For now, [build from source](#build-from-source) |
+| **Linux** | Coming soon | For now, [build from source](#build-from-source) |
 
 ## Install
 

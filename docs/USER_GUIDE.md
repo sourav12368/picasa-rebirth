@@ -30,11 +30,15 @@ Download the file for your system from the [Releases page](https://github.com/so
 There is no installer in the download. The app runs straight from the folder. To get Start Menu and Desktop shortcuts and an "Open with" entry for photos, see [the install script note](#faq-install-script).
 
 ### macOS
+> **Note:** the macOS and Linux downloads for 2.0.0 are coming soon. Until they appear on the Releases page, see [Build from source](../README.md#build-from-source).
+
 1. Download and unzip `PicasaRebirth-macOS.zip`.
 2. Drag **Picasa Rebirth.app** into your **Applications** folder.
 3. **First-launch warning:** the app is not signed or notarized yet, so macOS may refuse to open it. **Right-click the app, choose Open**, then click **Open** in the dialog. After that it opens normally.
 
 ### Linux
+> **Note:** the macOS and Linux downloads for 2.0.0 are coming soon. Until they appear on the Releases page, see [Build from source](../README.md#build-from-source).
+
 1. Download and unzip `PicasaRebirth-Linux.zip`. It contains a `.deb` package and a `tar.gz`.
 2. On Ubuntu or Debian, install the `.deb`:
    ```sh
