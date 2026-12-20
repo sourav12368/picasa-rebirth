@@ -1,11 +1,15 @@
 use super::{
-    controls::place_menu,
+    controls::{check_mark, handle_menu_key, render_menu_overlay, MenuKeyOutcome, MenuRow},
     library::{caption, icon},
     theme::Theme,
 };
 use crate::{
     app::{CloseMenu, Open as OpenAction, OpenSettings, Photos},
     commands::Command::{self, *},
+    config::{
+        format_interval, format_interval_short, parse_interval_sec, BackgroundMode, SlideshowMode,
+        ThemeMode, SLIDESHOW_PRESETS,
+    },
     keymap::KeyCombo,
     overlay::{self, BackgroundModeTag, Op},
     viewer::{Pos, Surface},
@@ -87,11 +91,86 @@ fn overlay_chip(
 #[derive(Clone, Copy)]
 enum ViewerMenuAction {
     Cmd(Command),
+    SlidePreset(f32),
+    SlideManualAdvance,
+    SlideManualCustom,
     Minimize,
     ZoomWindow,
 }
 
 impl Photos {
+    fn set_slideshow_preset(&mut self, sec: f32, cx: &mut Context<Self>) {
+        self.config.slideshow_mode = SlideshowMode::Timer;
+        self.config.slide_time_sec = sec;
+        self.config.save();
+        let now = Instant::now();
+        self.viewer.since = if self.viewer.slideshow {
+            Some(now)
+        } else {
+            None
+        };
+        self.viewer.slideshow_manual_error = None;
+        self.viewer.slideshow_manual_input = if (sec - sec.round()).abs() < 0.005 {
+            format!("{:.0}", sec.round())
+        } else {
+            format!("{sec}")
+        };
+        let label = if self.viewer.slideshow {
+            format!("Slideshow · {}", format_interval(sec))
+        } else {
+            format!("Interval · {}", format_interval(sec))
+        };
+        self.viewer.show_slideshow_hud(label, now);
+        cx.notify();
+    }
+
+    fn set_slideshow_manual_advance(&mut self, cx: &mut Context<Self>) {
+        self.config.slideshow_mode = SlideshowMode::ManualAdvance;
+        self.config.save();
+        let now = Instant::now();
+        self.viewer.since = None;
+        self.viewer.slideshow_manual_error = None;
+        let label = if self.viewer.slideshow {
+            "Slideshow · Manual advance".to_string()
+        } else {
+            "Interval · Manual advance".to_string()
+        };
+        self.viewer.show_slideshow_hud(label, now);
+        cx.notify();
+    }
+
+    fn open_slideshow_popover(&mut self, edit_manual: bool, cx: &mut Context<Self>) {
+        self.viewer.close_menu();
+        self.overlay.popover = false;
+        let sec = self.config.slide_time_sec;
+        self.viewer.slideshow_manual_input = if (sec - sec.round()).abs() < 0.005 {
+            format!("{:.0}", sec.round())
+        } else {
+            format!("{sec}")
+        };
+        self.viewer.slideshow_manual_error = None;
+        self.viewer.slideshow_manual_editing = edit_manual;
+        self.viewer.slideshow_manual_select_all = edit_manual;
+        self.viewer.slideshow_popover = true;
+        self.viewer.last_action = Some(Instant::now());
+        cx.notify();
+    }
+
+    fn apply_slideshow_manual_input(&mut self, cx: &mut Context<Self>) -> bool {
+        match parse_interval_sec(&self.viewer.slideshow_manual_input) {
+            Ok(sec) => {
+                self.set_slideshow_preset(sec, cx);
+                self.viewer.close_slideshow_popover();
+                true
+            }
+            Err(err) => {
+                self.viewer.slideshow_manual_error = Some(err.to_string());
+                cx.notify();
+                false
+            }
+        }
+    }
+
     fn filmstrip_height(&self, win_h: f32) -> f32 {
         let edge = self.config.thumbnail_size.clamp(32., 256.);
         if !self.edit.open
@@ -105,86 +184,206 @@ impl Photos {
         }
     }
 
-    fn viewer_menu_items(&self, width: f32) -> Vec<(String, ViewerMenuAction)> {
+    fn viewer_menu_rows(&self, width: f32, is_full: bool) -> Vec<MenuRow<ViewerMenuAction>> {
         use ViewerMenuAction::*;
-        let mut items: Vec<(String, ViewerMenuAction)> = [
-            ("Edit".into(), Cmd(Edit)),
-            ("Library".into(), Cmd(Library)),
-            ("Open…".into(), Cmd(Command::Open)),
-            ("Save    Ctrl+S".into(), Cmd(File(crate::files::Action::Save))),
-            ("Save as…".into(), Cmd(File(crate::files::Action::SaveAs))),
-            ("Files and tools…".into(), Cmd(File(crate::files::Action::Menu))),
-            ("Previous".into(), Cmd(Step(-1))),
-            ("Next".into(), Cmd(Step(1))),
-            ("Slideshow".into(), Cmd(Slide(None))),
-            ("Rotate left".into(), Cmd(Rotate(false))),
-            ("Rotate right".into(), Cmd(Rotate(true))),
-            ("Zoom out".into(), Cmd(Zoom(-0.1))),
-            ("Zoom in".into(), Cmd(Zoom(0.1))),
-            ("Fit / 100%".into(), Cmd(Fit)),
-            ("Star".into(), Cmd(Star)),
-            ("Info".into(), Cmd(Info)),
-            (
-                if self.config.show_thumbnails {
-                    "[x] Show filmstrip    Ctrl+2"
-                } else {
-                    "Show filmstrip    Ctrl+2"
-                }
-                .into(),
-                Cmd(Strip),
+        let c = &self.config;
+        let starred = self
+            .viewer
+            .current()
+            .is_some_and(|p| c.stars.contains(p));
+        let timer_mode = c.slideshow_mode == SlideshowMode::Timer;
+        let mut interval_items: Vec<MenuRow<ViewerMenuAction>> = SLIDESHOW_PRESETS
+            .iter()
+            .map(|&sec| {
+                MenuRow::item(
+                    format_interval(sec),
+                    None,
+                    timer_mode && (c.slide_time_sec - sec).abs() < 0.005,
+                    SlidePreset(sec),
+                )
+            })
+            .collect();
+        interval_items.push(MenuRow::Separator);
+        interval_items.push(MenuRow::item(
+            "Manual advance",
+            None,
+            !timer_mode,
+            SlideManualAdvance,
+        ));
+        let is_custom =
+            timer_mode && !SLIDESHOW_PRESETS.iter().any(|&p| (c.slide_time_sec - p).abs() < 0.005);
+        interval_items.push(MenuRow::item(
+            if is_custom {
+                format!("Manual… ({})", format_interval(c.slide_time_sec))
+            } else {
+                "Manual…".into()
+            },
+            None,
+            is_custom,
+            SlideManualCustom,
+        ));
+
+        let view_items = vec![
+            MenuRow::item("Previous photo", Some("Left"), false, Cmd(Step(-1))),
+            MenuRow::item("Next photo", Some("Right"), false, Cmd(Step(1))),
+            MenuRow::Separator,
+            MenuRow::item("Zoom in", Some("+"), false, Cmd(Zoom(0.1))),
+            MenuRow::item("Zoom out", Some("-"), false, Cmd(Zoom(-0.1))),
+            MenuRow::item("Fit / 100%", Some("0"), self.viewer.fit, Cmd(Fit)),
+            MenuRow::Separator,
+            MenuRow::item(
+                "Black background",
+                Some("F6"),
+                c.background == BackgroundMode::Black,
+                Cmd(Overlay(Op::Background(BackgroundModeTag::Black))),
             ),
-            (
-                if self.config.always_on_top {
-                    "[x] Always on top    F4"
-                } else {
-                    "Always on top    F4"
-                }
-                .into(),
+            MenuRow::item(
+                "White background",
+                Some("F7"),
+                c.background == BackgroundMode::White,
+                Cmd(Overlay(Op::Background(BackgroundModeTag::White))),
+            ),
+            MenuRow::item(
+                "Transparent background",
+                Some("F8"),
+                c.background == BackgroundMode::Transparent,
+                Cmd(Overlay(Op::Background(BackgroundModeTag::Transparent))),
+            ),
+            MenuRow::Separator,
+            MenuRow::item(
+                "Dark theme",
+                Some("Ctrl+F6"),
+                c.theme_mode() == ThemeMode::Dark,
+                Cmd(Overlay(Op::Theme(ThemeMode::Dark))),
+            ),
+            MenuRow::item(
+                "Light theme",
+                Some("Ctrl+F7"),
+                c.theme_mode() == ThemeMode::Light,
+                Cmd(Overlay(Op::Theme(ThemeMode::Light))),
+            ),
+            MenuRow::item(
+                "Mixed theme",
+                None,
+                c.theme_mode() == ThemeMode::Mixed,
+                Cmd(Overlay(Op::Theme(ThemeMode::Mixed))),
+            ),
+            MenuRow::Separator,
+            MenuRow::item(
+                format!("Border: {}", c.border_style.label()),
+                Some("F12"),
+                false,
+                Cmd(Overlay(Op::Border)),
+            ),
+            MenuRow::item(
+                "Rounded corners",
+                None,
+                c.corner_radius > 0,
+                Cmd(Overlay(Op::CornerRadius)),
+            ),
+            MenuRow::item(
+                "Move/zoom window",
+                Some("F3"),
+                c.fit_window,
+                Cmd(MoveWindow),
+            ),
+            MenuRow::item("Fullscreen", Some("F11"), is_full, Cmd(Fullscreen)),
+        ];
+
+        let overlay_items = vec![
+            MenuRow::item(
+                "Always on top",
+                Some("F4"),
+                c.always_on_top,
                 Cmd(Overlay(Op::Pin)),
             ),
-            (
-                if self.config.overlay_opacity < 0.99 {
-                    "[x] Ghost overlay    Alt+G"
+            MenuRow::item(
+                if c.overlay_opacity < 0.99 {
+                    format!("Ghost overlay ({:.0}%)", c.overlay_opacity * 100.)
                 } else {
-                    "Ghost overlay 58%    Alt+G"
-                }
-                .into(),
+                    "Ghost overlay 58%".into()
+                },
+                Some("Alt+G"),
+                c.overlay_opacity < 0.99,
                 Cmd(Overlay(Op::Ghost)),
             ),
-            ("Opacity slider…".into(), Cmd(Overlay(Op::Popover))),
-            (
-                if self.overlay.passthrough {
-                    "[x] Hand over control    \\"
-                } else {
-                    "Hand over control    \\"
-                }
-                .into(),
+            MenuRow::item("Opacity slider…", None, false, Cmd(Overlay(Op::Popover))),
+            MenuRow::item(
+                "Hand over control",
+                Some("\\"),
+                self.overlay.passthrough,
                 Cmd(Overlay(Op::Pass)),
             ),
-            ("Black background    F6".into(), Cmd(Overlay(Op::Background(BackgroundModeTag::Black)))),
-            ("White background    F7".into(), Cmd(Overlay(Op::Background(BackgroundModeTag::White)))),
-            ("Transparent bg    F8".into(), Cmd(Overlay(Op::Background(BackgroundModeTag::Transparent)))),
-            ("Dark theme    Ctrl+F6".into(), Cmd(Overlay(Op::Theme(crate::config::ThemeMode::Dark)))),
-            ("Light theme    Ctrl+F7".into(), Cmd(Overlay(Op::Theme(crate::config::ThemeMode::Light)))),
-            ("Mixed theme".into(), Cmd(Overlay(Op::Theme(crate::config::ThemeMode::Mixed)))),
-            ("Cycle border    F12".into(), Cmd(Overlay(Op::Border))),
-            ("Rounded corners".into(), Cmd(Overlay(Op::CornerRadius))),
-            ("Move/zoom window    F3".into(), Cmd(MoveWindow)),
-            ("Fullscreen    F11".into(), Cmd(Fullscreen)),
-            ("Settings…    Ctrl+,".into(), Cmd(Settings(crate::ui::settings::TAB_GENERAL))),
-            ("Shortcuts…    Ctrl+K".into(), Cmd(Settings(crate::ui::settings::TAB_SHORTCUTS))),
-            ("Macros…    Ctrl+M".into(), Cmd(Macros)),
-            ("Config editor…    Ctrl+T".into(), Cmd(ConfigEditor)),
-            ("Help    F1".into(), Cmd(Command::Help)),
-            ("About    Ctrl+F1".into(), Cmd(About)),
-            ("Exit    Alt+F4".into(), Cmd(Overlay(Op::Close))),
-        ]
-        .into();
+        ];
+
+        let tools_items = vec![
+            MenuRow::item(
+                "Files and tools…",
+                None,
+                false,
+                Cmd(File(crate::files::Action::Menu)),
+            ),
+            MenuRow::Separator,
+            MenuRow::item(
+                "Settings…",
+                Some("Ctrl+,"),
+                false,
+                Cmd(Settings(crate::ui::settings::TAB_GENERAL)),
+            ),
+            MenuRow::item(
+                "Shortcuts…",
+                Some("Ctrl+K"),
+                false,
+                Cmd(Settings(crate::ui::settings::TAB_SHORTCUTS)),
+            ),
+            MenuRow::item("Macros…", Some("Ctrl+M"), false, Cmd(Macros)),
+            MenuRow::item("Config editor…", Some("Ctrl+T"), false, Cmd(ConfigEditor)),
+            MenuRow::Separator,
+            MenuRow::item("Help", Some("F1"), false, Cmd(Command::Help)),
+            MenuRow::item("About", Some("Ctrl+F1"), false, Cmd(About)),
+        ];
+
+        let mut rows = vec![
+            MenuRow::item("Edit", None, self.edit.open, Cmd(Edit)),
+            MenuRow::item("Library", None, false, Cmd(Library)),
+            MenuRow::item("Open…", Some("Ctrl+O"), false, Cmd(Command::Open)),
+            MenuRow::item("Save", Some("Ctrl+S"), false, Cmd(File(crate::files::Action::Save))),
+            MenuRow::item(
+                "Save as…",
+                Some("Ctrl+Alt+S"),
+                false,
+                Cmd(File(crate::files::Action::SaveAs)),
+            ),
+            MenuRow::Separator,
+            MenuRow::item(
+                if self.viewer.slideshow {
+                    "Pause slideshow"
+                } else {
+                    "Slideshow"
+                },
+                Some("Space"),
+                self.viewer.slideshow,
+                Cmd(Slide(None)),
+            ),
+            MenuRow::submenu("Slideshow interval", interval_items),
+            MenuRow::item("Star", None, starred, Cmd(Star)),
+            MenuRow::item("Info", Some("Ctrl+D"), c.show_info_bar, Cmd(Info)),
+            MenuRow::item("Rotate left", Some("Ctrl+Left"), false, Cmd(Rotate(false))),
+            MenuRow::item("Rotate right", Some("Ctrl+Right"), false, Cmd(Rotate(true))),
+            MenuRow::Separator,
+            MenuRow::item("Show filmstrip", Some("Ctrl+2"), c.show_thumbnails, Cmd(Strip)),
+            MenuRow::submenu("View", view_items),
+            MenuRow::submenu("Overlay", overlay_items),
+            MenuRow::submenu("Tools", tools_items),
+        ];
         if width < 180. {
-            items.push(("Minimize".into(), Minimize));
-            items.push(("Zoom".into(), ZoomWindow));
+            rows.push(MenuRow::Separator);
+            rows.push(MenuRow::item("Minimize", None, false, Minimize));
+            rows.push(MenuRow::item("Zoom", None, false, ZoomWindow));
         }
-        items
+        rows.push(MenuRow::Separator);
+        rows.push(MenuRow::item("Exit", Some("Alt+F4"), false, Cmd(Overlay(Op::Close))));
+        rows
     }
 
     fn run_viewer_menu_action(
@@ -193,10 +392,12 @@ impl Photos {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.viewer.menu = false;
-        self.viewer.menu_index = None;
+        self.viewer.close_menu();
         match act {
             ViewerMenuAction::Cmd(cmd) => self.dispatch(cmd, w, cx),
+            ViewerMenuAction::SlidePreset(sec) => self.set_slideshow_preset(sec, cx),
+            ViewerMenuAction::SlideManualAdvance => self.set_slideshow_manual_advance(cx),
+            ViewerMenuAction::SlideManualCustom => self.open_slideshow_popover(true, cx),
             ViewerMenuAction::Minimize => w.minimize_window(),
             ViewerMenuAction::ZoomWindow => w.zoom_window(),
         }
@@ -257,17 +458,23 @@ impl Photos {
             moving = true
         }
         if v.slideshow
+            && self.config.slideshow_mode == SlideshowMode::Timer
             && !v.loading
             && v.since
-                .is_some_and(|t| t.elapsed().as_secs_f32() >= self.config.slide_time_sec.max(0.05))
+                .is_some_and(|t| t.elapsed().as_secs_f32() >= self.config.slide_time_sec.max(0.1))
         {
             self.navigate(1, cx);
             return;
         }
+        let hud_active = v
+            .slideshow_hud
+            .as_ref()
+            .is_some_and(|(_, t)| t.elapsed().as_millis() < 1850)
+            || v.hud.is_some_and(|t| t.elapsed().as_millis() < 950);
         let idle = v.last_action.map_or(0., |t| t.elapsed().as_secs_f32());
         if moving {
             w.request_animation_frame()
-        } else if !v.wake_pending && !self.screenshot && (v.slideshow || idle < 2.8) {
+        } else if !v.wake_pending && !self.screenshot && (v.slideshow || hud_active || idle < 2.8) {
             v.wake_pending = true;
             cx.spawn(async move |this, cx| {
                 cx.background_executor()
@@ -318,56 +525,86 @@ impl Photos {
                 }
             }))
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
-                if s.viewer.menu {
-                    let items = s.viewer_menu_items(f32::from(w.viewport_size().width));
-                    let len = items.len();
-                    if len > 0 {
-                        match e.keystroke.key.as_str() {
-                            "down" => {
-                                let next = s.viewer.menu_index.map_or(0, |i| (i + 1) % len);
-                                s.viewer.menu_index = Some(next);
-                                cx.stop_propagation();
-                                cx.notify();
-                                return;
-                            }
-                            "up" => {
-                                let prev = s
-                                    .viewer
-                                    .menu_index
-                                    .map_or(len - 1, |i| (i + len - 1) % len);
-                                s.viewer.menu_index = Some(prev);
-                                cx.stop_propagation();
-                                cx.notify();
-                                return;
-                            }
-                            "home" => {
-                                s.viewer.menu_index = Some(0);
-                                cx.stop_propagation();
-                                cx.notify();
-                                return;
-                            }
-                            "end" => {
-                                s.viewer.menu_index = Some(len - 1);
-                                cx.stop_propagation();
-                                cx.notify();
-                                return;
-                            }
-                            "enter" | "space" => {
-                                let idx = s.viewer.menu_index.unwrap_or(0).min(len - 1);
-                                let act = items[idx].1;
-                                s.run_viewer_menu_action(act, w, cx);
-                                cx.stop_propagation();
-                                return;
-                            }
-                            "escape" => {
-                                s.viewer.menu = false;
-                                s.viewer.menu_index = None;
-                                cx.stop_propagation();
-                                cx.notify();
-                                return;
-                            }
-                            _ => {}
+                if s.viewer.slideshow_popover && s.viewer.slideshow_manual_editing {
+                    let k = KeyCombo::from_gpui(&e.keystroke);
+                    if k.key == "Escape" {
+                        s.viewer.close_slideshow_popover();
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    if k.key == "Enter" {
+                        let _ = s.apply_slideshow_manual_input(cx);
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if k.ctrl && k.key == "A" {
+                        s.viewer.slideshow_manual_select_all = true;
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    if k.key == "Backspace" || k.key == "Delete" {
+                        if s.viewer.slideshow_manual_select_all {
+                            s.viewer.slideshow_manual_input.clear();
+                        } else {
+                            s.viewer.slideshow_manual_input.pop();
                         }
+                        s.viewer.slideshow_manual_select_all = false;
+                        s.viewer.slideshow_manual_error = None;
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    if !k.ctrl && !k.alt {
+                        if let Some(ch) = &e.keystroke.key_char {
+                            if ch.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ',') {
+                                if s.viewer.slideshow_manual_select_all {
+                                    s.viewer.slideshow_manual_input.clear();
+                                    s.viewer.slideshow_manual_select_all = false;
+                                }
+                                if s.viewer.slideshow_manual_input.len() < 12 {
+                                    s.viewer.slideshow_manual_input.push_str(ch);
+                                }
+                                s.viewer.slideshow_manual_error = None;
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
+                        if k.key == "Space" {
+                            cx.stop_propagation();
+                            return;
+                        }
+                    }
+                }
+                if s.viewer.menu {
+                    let is_full = s.overlay.full || w.is_fullscreen();
+                    let rows = s.viewer_menu_rows(f32::from(w.viewport_size().width), is_full);
+                    match handle_menu_key(
+                        e.keystroke.key.as_str(),
+                        &rows,
+                        &mut s.viewer.menu_index,
+                        &mut s.viewer.submenu_open,
+                        &mut s.viewer.submenu_index,
+                    ) {
+                        MenuKeyOutcome::Updated => {
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
+                        MenuKeyOutcome::Close => {
+                            s.viewer.close_menu();
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
+                        MenuKeyOutcome::Trigger(act) => {
+                            s.run_viewer_menu_action(act, w, cx);
+                            cx.stop_propagation();
+                            return;
+                        }
+                        MenuKeyOutcome::Ignored => {}
                     }
                 }
                 let raw = KeyCombo::from_gpui(&e.keystroke);
@@ -494,10 +731,17 @@ impl Photos {
                         cx.notify();
                         return;
                     }
-                    if s.viewer.menu || s.overlay.popover {
-                        s.viewer.menu = false;
+                    if s.viewer.menu || s.viewer.slideshow_popover || s.overlay.popover {
+                        s.viewer.close_menu();
+                        s.viewer.close_slideshow_popover();
                         s.overlay.popover = false;
                         cx.notify();
+                        return;
+                    }
+                    if s.viewer.slideshow
+                        && s.config.slideshow_mode == SlideshowMode::ManualAdvance
+                    {
+                        s.navigate(if e.modifiers.shift { -1 } else { 1 }, cx);
                         return;
                     }
                     if e.click_count == 2 {
@@ -534,6 +778,9 @@ impl Photos {
                             s.viewer.menu = true;
                             s.viewer.menu_pos = Some(a);
                             s.viewer.menu_index = Some(0);
+                            s.viewer.submenu_open = None;
+                            s.viewer.submenu_index = None;
+                            s.viewer.close_slideshow_popover();
                             s.overlay.popover = false;
                             cx.notify()
                         }
@@ -634,6 +881,7 @@ impl Photos {
             || self.screenshot
             || idle < 2.5
             || v.menu
+            || v.slideshow_popover
             || v.hover
             || self.overlay.popover
             || self.overlay.opacity_drag
@@ -652,6 +900,45 @@ impl Photos {
             v.ring.current() + 1,
             v.files.len()
         );
+        if let Some((msg, since)) = v.slideshow_hud.as_ref() {
+            let elapsed = since.elapsed().as_millis();
+            if elapsed < 1800 {
+                let fade = if elapsed > 1450 {
+                    ((1800 - elapsed) as f32 / 350.).clamp(0., 1.)
+                } else {
+                    1.
+                };
+                let hud_top = if top_shown { 58. } else { 18. };
+                let hud_icon = if msg == "Paused" {
+                    "pause"
+                } else if v.slideshow {
+                    "play"
+                } else {
+                    "sliders-horizontal"
+                };
+                base = base.child(
+                    row()
+                        .absolute()
+                        .top(px(hud_top))
+                        .w_full()
+                        .justify_center()
+                        .px_4()
+                        .opacity(fade)
+                        .child(
+                            glass()
+                                .h(px(30.))
+                                .px(px(12.))
+                                .gap(px(6.))
+                                .shadow_md()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(0xffffff))
+                                .child(icon(hud_icon, 13., rgb(0x90caf9)))
+                                .child(msg.clone()),
+                        ),
+                );
+            }
+        }
         if top_shown {
             let mut bar = row()
                 .absolute()
@@ -688,6 +975,9 @@ impl Photos {
                                 s.viewer.menu = true;
                                 s.viewer.menu_pos = Some(pos(e.position));
                                 s.viewer.menu_index = Some(0);
+                                s.viewer.submenu_open = None;
+                                s.viewer.submenu_index = None;
+                                s.viewer.close_slideshow_popover();
                                 s.overlay.popover = false;
                                 cx.stop_propagation();
                                 cx.notify();
@@ -917,12 +1207,76 @@ impl Photos {
             if width >= 548. {
                 let starred = v.current().is_some_and(|p| self.config.stars.contains(p));
                 let strip_on = self.config.show_thumbnails;
+                let slide_chip_label = match self.config.slideshow_mode {
+                    SlideshowMode::ManualAdvance => "Man.".to_string(),
+                    SlideshowMode::Timer => format_interval_short(self.config.slide_time_sec),
+                };
                 pill = pill
-                    .child(action(
-                        if v.slideshow { "pause" } else { "play" },
-                        Slide(None),
-                        cx,
-                    ))
+                    .child(
+                        row()
+                            .id("play-group")
+                            .h(px(36.))
+                            .rounded_full()
+                            .when(v.slideshow, |d| d.bg(rgba(0x64b5f633)))
+                            .child(
+                                row()
+                                    .id(if v.slideshow { "pause" } else { "play" })
+                                    .size(px(34.))
+                                    .justify_center()
+                                    .rounded_full()
+                                    .cursor_pointer()
+                                    .hover(|h| h.bg(rgba(0xffffff25)))
+                                    .on_click(cx.listener(|s, _, w, cx| {
+                                        s.dispatch(Slide(None), w, cx)
+                                    }))
+                                    .on_mouse_down(
+                                        MouseButton::Right,
+                                        cx.listener(|s, _, _, cx| {
+                                            s.open_slideshow_popover(false, cx);
+                                            cx.stop_propagation();
+                                        }),
+                                    )
+                                    .child(icon(
+                                        if v.slideshow { "pause" } else { "play" },
+                                        18.,
+                                        if v.slideshow {
+                                            rgb(0x90caf9)
+                                        } else {
+                                            rgb(0xffffff)
+                                        },
+                                    )),
+                            )
+                            .child(
+                                row()
+                                    .id("slide-interval-btn")
+                                    .h(px(28.))
+                                    .px(px(6.))
+                                    .mr(px(2.))
+                                    .gap(px(2.))
+                                    .rounded_full()
+                                    .cursor_pointer()
+                                    .text_size(px(11.))
+                                    .text_color(if v.slideshow_popover {
+                                        rgb(0x90caf9)
+                                    } else {
+                                        rgba(0xffffffcc).into()
+                                    })
+                                    .when(v.slideshow_popover, |d| d.bg(rgba(0x64b5f633)))
+                                    .when(!v.slideshow_popover, |d| {
+                                        d.hover(|h| h.bg(rgba(0xffffff25)))
+                                    })
+                                    .on_click(cx.listener(|s, _, _, cx| {
+                                        if s.viewer.slideshow_popover {
+                                            s.viewer.close_slideshow_popover();
+                                            cx.notify();
+                                        } else {
+                                            s.open_slideshow_popover(false, cx);
+                                        }
+                                    }))
+                                    .when(width >= 600., |d| d.child(slide_chip_label))
+                                    .child(icon("caret-down", 10., rgb(0xffffff))),
+                            ),
+                    )
                     .child(action("arrow-counter-clockwise", Rotate(false), cx))
                     .child(action("arrow-clockwise", Rotate(true), cx))
                     .child(action("magnifying-glass-minus", Zoom(-0.1), cx))
@@ -974,12 +1328,14 @@ impl Photos {
                     .hover(|h| h.bg(rgba(0xffffff25)))
                     .on_click(cx.listener(|s, e: &gpui::ClickEvent, _, cx| {
                         if s.viewer.menu {
-                            s.viewer.menu = false;
-                            s.viewer.menu_index = None;
+                            s.viewer.close_menu();
                         } else {
                             s.viewer.menu = true;
                             s.viewer.menu_pos = Some(pos(e.position()));
                             s.viewer.menu_index = Some(0);
+                            s.viewer.submenu_open = None;
+                            s.viewer.submenu_index = None;
+                            s.viewer.close_slideshow_popover();
                             s.overlay.popover = false;
                         }
                         cx.notify();
@@ -995,66 +1351,336 @@ impl Photos {
                     .child(pill),
             )
         }
-        if v.menu {
-            let items = self.viewer_menu_items(win_w);
-            let menu_w = (win_w - 16.).clamp(120., 250.);
-            let menu_max_h = (win_h - 16.).max(60.);
-            let est_h = (items.len() as f32 * 28. + 12.).min(menu_max_h);
-            let pointer = v
-                .menu_pos
-                .unwrap_or_else(|| point((win_w - menu_w) * 0.5, (win_h - bottom - 46. - est_h).max(8.)));
-            let origin = place_menu(pointer, point(menu_w, est_h), point(win_w, win_h), 8.);
-            let mut menu = div()
-                .id("viewer-menu")
-                .w(px(menu_w))
-                .max_h(px(menu_max_h))
+        if v.slideshow_popover && !self.edit.open {
+            let pop_w = (win_w - 16.).clamp(180., 232.);
+            let anchor_y = (win_h - bottom - 44. - 10.).max(60.);
+            let desired_x = ((win_w - pop_w) * 0.5 - 64.).clamp(8., (win_w - pop_w - 8.).max(8.));
+            let timer_mode = self.config.slideshow_mode == SlideshowMode::Timer;
+            let cur_sec = self.config.slide_time_sec;
+            let is_running = v.slideshow;
+            let editing = v.slideshow_manual_editing;
+            let input_text = if editing {
+                format!("{}▏", v.slideshow_manual_input)
+            } else {
+                v.slideshow_manual_input.clone()
+            };
+            let err_msg = v.slideshow_manual_error.clone();
+            let mut pop = div()
+                .id("slideshow-popover")
+                .w(px(pop_w))
+                .max_h(px((anchor_y - 8.).max(80.)))
                 .overflow_y_scroll()
                 .bg(t.raised)
                 .border_1()
                 .border_color(t.separator)
                 .shadow_lg()
-                .rounded(px(12.))
+                .rounded(px(10.))
                 .p(px(6.))
                 .flex()
                 .flex_col()
-                .gap(px(1.))
+                .gap(px(2.))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                .on_mouse_down_out(cx.listener(|s, _, _, cx| {
-                    s.viewer.menu = false;
-                    s.viewer.menu_index = None;
-                    cx.notify();
-                }));
-            for (i, (label, act)) in items.into_iter().enumerate() {
-                let selected = v.menu_index == Some(i);
-                menu = menu.child(
+                .child(
                     row()
-                        .id(("viewer-menu-item", i))
-                        .w_full()
-                        .cursor_pointer()
-                        .rounded(px(6.))
-                        .text_size(px(13.))
-                        .when(selected, |d| d.bg(t.tint))
-                        .when(!selected, |d| d.hover(move |h| h.bg(t.hover)))
-                        .px(px(10.))
+                        .justify_between()
+                        .px(px(8.))
                         .h(px(28.))
-                        .child(label)
-                        .on_click(cx.listener(move |s, _, w, cx| {
-                            s.run_viewer_menu_action(act, w, cx);
-                        })),
-                )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.secondary)
+                                .child("Slideshow interval"),
+                        )
+                        .child(
+                            div()
+                                .id("ss-pop-toggle")
+                                .h(px(22.))
+                                .px(px(8.))
+                                .rounded(px(5.))
+                                .cursor_pointer()
+                                .flex()
+                                .items_center()
+                                .bg(Theme::accent())
+                                .text_color(Theme::on_accent())
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .hover(|h| h.bg(Theme::accent_hover()))
+                                .on_click(cx.listener(|s, _, w, cx| {
+                                    s.dispatch(Slide(None), w, cx);
+                                }))
+                                .child(if is_running { "Pause" } else { "Play" }),
+                        ),
+                );
+            for &sec in &SLIDESHOW_PRESETS {
+                let active = timer_mode && (cur_sec - sec).abs() < 0.005;
+                pop = pop.child(
+                    row()
+                        .id(("ss-preset", sec as usize))
+                        .w_full()
+                        .h(px(26.))
+                        .px(px(8.))
+                        .rounded(px(5.))
+                        .gap(px(6.))
+                        .cursor_pointer()
+                        .text_size(px(13.))
+                        .when(active, |d| d.bg(Theme::accent()).text_color(Theme::on_accent()))
+                        .when(!active, |d| {
+                            d.text_color(t.label).hover(move |h| h.bg(t.hover))
+                        })
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.set_slideshow_preset(sec, cx);
+                            s.viewer.close_slideshow_popover();
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .w(px(14.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(active, |d| d.child(check_mark(11., Theme::on_accent()))),
+                        )
+                        .child(format_interval(sec)),
+                );
             }
-            base = base.child(
-                deferred(
-                    anchored()
-                        .position(point(px(origin.x), px(origin.y)))
-                        .anchor(Anchor::TopLeft)
-                        .snap_to_window_with_margin(px(8.))
-                        .child(menu),
+            pop = pop
+                .child(div().mx(px(8.)).my(px(3.)).h(px(1.)).bg(t.separator))
+                .child(
+                    row()
+                        .id("ss-manual-adv")
+                        .w_full()
+                        .h(px(26.))
+                        .px(px(8.))
+                        .rounded(px(5.))
+                        .gap(px(6.))
+                        .cursor_pointer()
+                        .text_size(px(13.))
+                        .when(!timer_mode, |d| {
+                            d.bg(Theme::accent()).text_color(Theme::on_accent())
+                        })
+                        .when(timer_mode, |d| {
+                            d.text_color(t.label).hover(move |h| h.bg(t.hover))
+                        })
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.set_slideshow_manual_advance(cx);
+                            s.viewer.close_slideshow_popover();
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .w(px(14.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(!timer_mode, |d| {
+                                    d.child(check_mark(11., Theme::on_accent()))
+                                }),
+                        )
+                        .child("Manual advance"),
                 )
-                .priority(2),
-            )
+                .child(div().mx(px(8.)).my(px(3.)).h(px(1.)).bg(t.separator))
+                .child(
+                    div()
+                        .px(px(6.))
+                        .pb(px(4.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(5.))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(t.secondary)
+                                .child("Manual (0.5–3600 s)"),
+                        )
+                        .child(
+                            row()
+                                .gap(px(6.))
+                                .child(
+                                    div()
+                                        .id("ss-manual-field")
+                                        .flex_1()
+                                        .h(px(26.))
+                                        .px(px(8.))
+                                        .rounded(px(5.))
+                                        .bg(t.control_fill)
+                                        .border_1()
+                                        .border_color(if editing {
+                                            Theme::accent()
+                                        } else {
+                                            t.separator
+                                        })
+                                        .cursor_text()
+                                        .flex()
+                                        .items_center()
+                                        .text_size(px(12.))
+                                        .text_color(t.label)
+                                        .on_click(cx.listener(|s, _, _, cx| {
+                                            s.viewer.slideshow_manual_editing = true;
+                                            s.viewer.slideshow_manual_select_all = true;
+                                            s.viewer.slideshow_manual_error = None;
+                                            cx.notify();
+                                        }))
+                                        .child(input_text),
+                                )
+                                .child(
+                                    div()
+                                        .id("ss-manual-apply")
+                                        .h(px(26.))
+                                        .px(px(10.))
+                                        .rounded(px(5.))
+                                        .cursor_pointer()
+                                        .flex()
+                                        .items_center()
+                                        .when(editing, |d| {
+                                            d.bg(Theme::accent())
+                                                .text_color(Theme::on_accent())
+                                                .hover(|h| h.bg(Theme::accent_hover()))
+                                        })
+                                        .when(!editing, |d| {
+                                            d.bg(t.control_fill)
+                                                .text_color(t.label)
+                                                .hover(move |h| h.bg(t.control_hover))
+                                        })
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .on_click(cx.listener(|s, _, _, cx| {
+                                            let _ = s.apply_slideshow_manual_input(cx);
+                                        }))
+                                        .child("Set"),
+                                ),
+                        )
+                        .when_some(err_msg, |d, msg| {
+                            d.child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(t.destructive)
+                                    .child(msg),
+                            )
+                        }),
+                );
+
+            let pop_layer = div()
+                .id("ss-pop-layer")
+                .relative()
+                .w(px(win_w))
+                .h(px(win_h))
+                .child(
+                    div()
+                        .id("ss-pop-backdrop")
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|s, _, _, cx| {
+                                s.viewer.close_slideshow_popover();
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|s, _, _, cx| {
+                                s.viewer.close_slideshow_popover();
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                );
+            base = base
+                .child(
+                    deferred(
+                        anchored()
+                            .position(point(px(0.), px(0.)))
+                            .anchor(Anchor::TopLeft)
+                            .child(pop_layer),
+                    )
+                    .priority(2),
+                )
+                .child(
+                    deferred(
+                        anchored()
+                            .position(point(px(desired_x), px(anchor_y)))
+                            .anchor(Anchor::BottomLeft)
+                            .snap_to_window_with_margin(px(8.))
+                            .child(pop),
+                    )
+                    .priority(3),
+                );
+        }
+        if v.menu {
+            let rows = self.viewer_menu_rows(win_w, is_full);
+            let menu_w = (win_w - 16.).clamp(140., 240.);
+            let est_h = (win_h - 16.).min(520.);
+            let pointer = v.menu_pos.unwrap_or_else(|| {
+                point(
+                    (win_w - menu_w) * 0.5,
+                    (win_h - bottom - 46. - est_h).max(8.),
+                )
+            });
+            let ent_act = cx.entity();
+            let ent_ht = cx.entity();
+            let ent_hs = cx.entity();
+            let ent_os = cx.entity();
+            let ent_dis = cx.entity();
+            base = base.child(render_menu_overlay(
+                "viewer-menu",
+                rows,
+                pointer,
+                point(win_w, win_h),
+                v.menu_index,
+                v.submenu_open,
+                v.submenu_index,
+                t,
+                move |act, w, cx| {
+                    ent_act.update(cx, |s, cx| s.run_viewer_menu_action(act, w, cx));
+                },
+                move |idx, is_sub, _, cx| {
+                    ent_ht.update(cx, |s, cx| {
+                        let changed = s.viewer.menu_index != Some(idx)
+                            || (is_sub && s.viewer.submenu_open != Some(idx))
+                            || (!is_sub && s.viewer.submenu_open.is_some());
+                        s.viewer.menu_index = Some(idx);
+                        if is_sub {
+                            if s.viewer.submenu_open != Some(idx) {
+                                s.viewer.submenu_open = Some(idx);
+                                s.viewer.submenu_index = None;
+                            }
+                        } else {
+                            s.viewer.submenu_open = None;
+                            s.viewer.submenu_index = None;
+                        }
+                        if changed {
+                            cx.notify();
+                        }
+                    });
+                },
+                move |idx, _, cx| {
+                    ent_hs.update(cx, |s, cx| {
+                        if s.viewer.submenu_index != Some(idx) {
+                            s.viewer.submenu_index = Some(idx);
+                            cx.notify();
+                        }
+                    });
+                },
+                move |idx, _, cx| {
+                    ent_os.update(cx, |s, cx| {
+                        s.viewer.menu_index = Some(idx);
+                        s.viewer.submenu_open = Some(idx);
+                        s.viewer.submenu_index = Some(0);
+                        cx.notify();
+                    });
+                },
+                move |_, cx| {
+                    ent_dis.update(cx, |s, cx| {
+                        s.viewer.close_menu();
+                        cx.notify();
+                    });
+                },
+            ));
         }
         if strip {
             let mut film = row()

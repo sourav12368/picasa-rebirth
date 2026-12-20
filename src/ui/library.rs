@@ -1,8 +1,12 @@
-use super::{controls::place_menu, theme::Theme};
+use super::{
+    controls::{handle_menu_key, place_menu, render_menu_overlay, MenuKeyOutcome, MenuRow},
+    theme::Theme,
+};
 use crate::app::{AddFolder, CloseMenu, Help, Menu, Notes, Open, OpenSettings, Photos};
+use crate::config::ThemeMode;
 use gpui::{
-    anchored, deferred, div, img, point, prelude::*, px, svg, Anchor, Context, Div, ExternalPaths,
-    FontWeight, MouseButton, Rgba, Stateful, Window, WindowControlArea,
+    anchored, deferred, div, img, point, prelude::*, px, svg, Anchor, AnyElement, Context, Div,
+    ExternalPaths, FontWeight, MouseButton, Rgba, Stateful, Window, WindowControlArea,
 };
 use gpui::{ImageSource, KeyDownEvent, MouseDownEvent, MouseMoveEvent, ObjectFit, ScrollEvent};
 use std::path::PathBuf;
@@ -11,18 +15,22 @@ use std::path::PathBuf;
 enum LibraryMenuAction {
     Open,
     AddFolder,
-    Theme,
+    ThemeMode(ThemeMode),
     Strip,
     Pin,
     Ghost,
+    Pass,
     Border,
+    Corners,
     Full,
     Settings,
     Shortcuts,
     Macros,
+    ConfigEditor,
+    Help,
+    About,
     Minimize,
     Zoom,
-    Done,
 }
 
 fn row() -> Div {
@@ -292,64 +300,76 @@ impl Photos {
             )
     }
 
-    fn library_menu_items(&self, width: f32) -> Vec<(String, LibraryMenuAction)> {
+    fn library_menu_rows(&self, width: f32, is_full: bool) -> Vec<MenuRow<LibraryMenuAction>> {
         use LibraryMenuAction::*;
-        let mut items = vec![
-            ("Open Image".into(), Open),
-            ("Add Folder".into(), AddFolder),
-            (
-                if self.config.dark_mode {
-                    "Light theme"
-                } else {
-                    "Dark theme"
-                }
-                .into(),
-                Theme,
+        let c = &self.config;
+        let view_items = vec![
+            MenuRow::item(
+                "Light theme",
+                None,
+                c.theme_mode() == crate::config::ThemeMode::Light,
+                ThemeMode(crate::config::ThemeMode::Light),
             ),
-            (
-                if self.config.show_thumbnails {
-                    "[x] Show filmstrip    Ctrl+2"
-                } else {
-                    "Show filmstrip    Ctrl+2"
-                }
-                .into(),
-                Strip,
+            MenuRow::item(
+                "Dark theme",
+                None,
+                c.theme_mode() == crate::config::ThemeMode::Dark,
+                ThemeMode(crate::config::ThemeMode::Dark),
             ),
-            (
-                if self.config.always_on_top {
-                    "Unpin window    F4"
-                } else {
-                    "Always on top    F4"
-                }
-                .into(),
-                Pin,
+            MenuRow::item(
+                "Mixed theme",
+                None,
+                c.theme_mode() == crate::config::ThemeMode::Mixed,
+                ThemeMode(crate::config::ThemeMode::Mixed),
             ),
-            (
-                if self.config.overlay_opacity < 0.99 {
-                    format!(
-                        "Solid overlay (was {:.0}%)    Alt+G",
-                        self.config.overlay_opacity * 100.
-                    )
-                } else {
-                    "Ghost overlay 58%    Alt+G".into()
-                },
-                Ghost,
-            ),
-            (
-                format!("Border: {}    F12", self.config.border_style.label()),
+            MenuRow::Separator,
+            MenuRow::item(
+                format!("Border: {}", c.border_style.label()),
+                Some("F12"),
+                false,
                 Border,
             ),
-            ("Fullscreen    F11".into(), Full),
-            ("Settings…    Ctrl+,".into(), Settings),
-            ("Shortcuts…    Ctrl+K".into(), Shortcuts),
-            ("Macros…    Ctrl+M".into(), Macros),
+            MenuRow::item("Rounded corners", None, c.corner_radius > 0, Corners),
+            MenuRow::item("Fullscreen", Some("F11"), is_full, Full),
+        ];
+        let overlay_items = vec![
+            MenuRow::item("Always on top", Some("F4"), c.always_on_top, Pin),
+            MenuRow::item(
+                if c.overlay_opacity < 0.99 {
+                    format!("Ghost overlay ({:.0}%)", c.overlay_opacity * 100.)
+                } else {
+                    "Ghost overlay 58%".into()
+                },
+                Some("Alt+G"),
+                c.overlay_opacity < 0.99,
+                Ghost,
+            ),
+            MenuRow::item("Hand over control", Some("\\"), self.overlay.passthrough, Pass),
+        ];
+        let tools_items = vec![
+            MenuRow::item("Settings…", Some("Ctrl+,"), false, Settings),
+            MenuRow::item("Shortcuts…", Some("Ctrl+K"), false, Shortcuts),
+            MenuRow::item("Macros…", Some("Ctrl+M"), false, Macros),
+            MenuRow::item("Config editor…", Some("Ctrl+T"), false, ConfigEditor),
+            MenuRow::Separator,
+            MenuRow::item("Help", Some("F1"), false, Help),
+            MenuRow::item("About", Some("Ctrl+F1"), false, About),
+        ];
+        let mut rows = vec![
+            MenuRow::item("Open Image…", Some("Ctrl+O"), false, Open),
+            MenuRow::item("Add Folder…", Some("Ctrl+Shift+O"), false, AddFolder),
+            MenuRow::Separator,
+            MenuRow::item("Show filmstrip", Some("Ctrl+2"), c.show_thumbnails, Strip),
+            MenuRow::submenu("View", view_items),
+            MenuRow::submenu("Overlay", overlay_items),
+            MenuRow::submenu("Tools", tools_items),
         ];
         if width < 180. {
-            items.push(("Minimize".into(), Minimize));
-            items.push(("Zoom".into(), Zoom));
+            rows.push(MenuRow::Separator);
+            rows.push(MenuRow::item("Minimize", None, false, Minimize));
+            rows.push(MenuRow::item("Zoom", None, false, Zoom));
         }
-        items.push(("Done".into(), Done));
-        items
+        rows
     }
 
     fn run_library_menu_action(
@@ -359,12 +379,11 @@ impl Photos {
         cx: &mut Context<Self>,
     ) {
         use LibraryMenuAction::*;
-        self.menu = None;
-        self.menu_index = None;
+        self.close_lib_menu();
         match act {
             Open => self.choose(false, cx),
             AddFolder => self.choose(true, cx),
-            Theme => self.toggle_theme(cx),
+            ThemeMode(mode) => self.overlay_action(crate::overlay::Op::Theme(mode), w, cx),
             Strip => {
                 self.config.show_thumbnails = !self.config.show_thumbnails;
                 self.config.save();
@@ -372,7 +391,9 @@ impl Photos {
             }
             Pin => self.overlay_action(crate::overlay::Op::Pin, w, cx),
             Ghost => self.overlay_action(crate::overlay::Op::Ghost, w, cx),
+            Pass => self.overlay_action(crate::overlay::Op::Pass, w, cx),
             Border => self.overlay_action(crate::overlay::Op::Border, w, cx),
+            Corners => self.overlay_action(crate::overlay::Op::CornerRadius, w, cx),
             Full => self.overlay_action(crate::overlay::Op::Full, w, cx),
             Settings => self.open_settings(crate::ui::settings::TAB_GENERAL, cx),
             Shortcuts => self.open_settings(crate::ui::settings::TAB_SHORTCUTS, cx),
@@ -380,9 +401,20 @@ impl Photos {
                 self.settings.macro_open = true;
                 cx.notify();
             }
+            ConfigEditor => {
+                self.settings.config_draft = self.config.to_editor_text();
+                self.open_settings(crate::ui::settings::TAB_ADVANCED, cx);
+            }
+            Help => {
+                self.menu = Some(Menu::Help);
+                cx.notify();
+            }
+            About => {
+                self.menu = Some(Menu::Notes);
+                cx.notify();
+            }
             Minimize => w.minimize_window(),
             Zoom => w.zoom_window(),
-            Done => cx.notify(),
         }
     }
 
@@ -392,24 +424,84 @@ impl Photos {
         t: Theme,
         width: f32,
         height: f32,
+        is_full: bool,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> AnyElement {
+        if menu == Menu::More {
+            let rows = self.library_menu_rows(width, is_full);
+            let menu_w = (width - 16.).clamp(140., 240.);
+            let pointer = self
+                .menu_pos
+                .map(|p| point(f32::from(p.x), f32::from(p.y)))
+                .unwrap_or_else(|| point(width - menu_w - 8., 48.));
+            let ent_act = cx.entity();
+            let ent_ht = cx.entity();
+            let ent_hs = cx.entity();
+            let ent_os = cx.entity();
+            let ent_dis = cx.entity();
+            return render_menu_overlay(
+                "lib-menu",
+                rows,
+                pointer,
+                point(width, height),
+                self.menu_index,
+                self.submenu_open,
+                self.submenu_index,
+                t,
+                move |act, w, cx| {
+                    ent_act.update(cx, |s, cx| s.run_library_menu_action(act, w, cx));
+                },
+                move |idx, is_sub, _, cx| {
+                    ent_ht.update(cx, |s, cx| {
+                        let changed = s.menu_index != Some(idx)
+                            || (is_sub && s.submenu_open != Some(idx))
+                            || (!is_sub && s.submenu_open.is_some());
+                        s.menu_index = Some(idx);
+                        if is_sub {
+                            if s.submenu_open != Some(idx) {
+                                s.submenu_open = Some(idx);
+                                s.submenu_index = None;
+                            }
+                        } else {
+                            s.submenu_open = None;
+                            s.submenu_index = None;
+                        }
+                        if changed {
+                            cx.notify();
+                        }
+                    });
+                },
+                move |idx, _, cx| {
+                    ent_hs.update(cx, |s, cx| {
+                        if s.submenu_index != Some(idx) {
+                            s.submenu_index = Some(idx);
+                            cx.notify();
+                        }
+                    });
+                },
+                move |idx, _, cx| {
+                    ent_os.update(cx, |s, cx| {
+                        s.menu_index = Some(idx);
+                        s.submenu_open = Some(idx);
+                        s.submenu_index = Some(0);
+                        cx.notify();
+                    });
+                },
+                move |_, cx| {
+                    ent_dis.update(cx, |s, cx| {
+                        s.close_lib_menu();
+                        cx.notify();
+                    });
+                },
+            )
+            .into_any_element();
+        }
         let menu_w = (width - 16.).clamp(120., 260.);
-        let items = if menu == Menu::More {
-            self.library_menu_items(width)
-        } else {
-            Vec::new()
-        };
-        let est_h = if menu == Menu::More {
-            (items.len() as f32 * 30. + 12.).min((height - 16.).max(60.))
-        } else {
-            140.
-        };
         let pointer = self
             .menu_pos
             .map(|p| point(f32::from(p.x), f32::from(p.y)))
             .unwrap_or_else(|| point(width - menu_w - 8., 48.));
-        let origin = place_menu(pointer, point(menu_w, est_h), point(width, height), 8.);
+        let origin = place_menu(pointer, point(menu_w, 140.), point(width, height), 8.);
         let mut popup = column()
             .id("popup")
             .max_h(px((height - 16.).max(60.)))
@@ -418,7 +510,7 @@ impl Photos {
             .w(px(menu_w))
             .p(px(6.))
             .gap(px(2.))
-            .rounded(px(12.))
+            .rounded(px(10.))
             .bg(t.raised)
             .border_1()
             .border_color(t.separator)
@@ -427,34 +519,11 @@ impl Photos {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|s, _, _, cx| {
-                s.menu = None;
-                s.menu_index = None;
+                s.close_lib_menu();
                 cx.notify();
             }));
         match menu {
-            Menu::More => {
-                for (i, (label, act)) in items.into_iter().enumerate() {
-                    let selected = self.menu_index == Some(i);
-                    let is_done = matches!(act, LibraryMenuAction::Done);
-                    popup = popup.child(
-                        row()
-                            .id(("lib-menu-item", i))
-                            .w_full()
-                            .h(px(28.))
-                            .px(px(10.))
-                            .rounded(px(6.))
-                            .cursor_pointer()
-                            .text_size(px(13.))
-                            .when(selected, |d| d.bg(t.tint))
-                            .when(!selected, |d| d.hover(move |s| s.bg(t.hover)))
-                            .when(is_done, |d| d.text_color(t.accent_text))
-                            .child(label)
-                            .on_click(cx.listener(move |s, _, w, cx| {
-                                s.run_library_menu_action(act, w, cx);
-                            })),
-                    );
-                }
-            }
+            Menu::More => unreachable!(),
             Menu::Help => {
                 popup = popup
                     .child(div().p(px(10.)).child(if cfg!(target_os = "macos") {
@@ -467,8 +536,7 @@ impl Photos {
                             .text_color(t.accent_text)
                             .child("Done")
                             .on_click(cx.listener(move |s, _, _, cx| {
-                                s.menu = None;
-                                s.menu_index = None;
+                                s.close_lib_menu();
                                 cx.notify()
                             })),
                     );
@@ -483,8 +551,7 @@ impl Photos {
                             .text_color(t.accent_text)
                             .child("Done")
                             .on_click(cx.listener(move |s, _, _, cx| {
-                                s.menu = None;
-                                s.menu_index = None;
+                                s.close_lib_menu();
                                 cx.notify()
                             })),
                     );
@@ -498,6 +565,7 @@ impl Photos {
                 .child(popup),
         )
         .priority(2)
+        .into_any_element()
     }
 }
 
@@ -613,12 +681,13 @@ impl Photos {
                     .child(icon("dots-three", 20., t.label))
                     .on_click(cx.listener(move |s, e: &gpui::ClickEvent, _, cx| {
                         if s.menu.is_some() {
-                            s.menu = None;
-                            s.menu_index = None;
+                            s.close_lib_menu();
                         } else {
                             s.menu = Some(Menu::More);
                             s.menu_pos = Some(e.position());
                             s.menu_index = Some(0);
+                            s.submenu_open = None;
+                            s.submenu_index = None;
                         }
                         cx.notify()
                     })),
@@ -759,8 +828,7 @@ impl Photos {
                 cx.notify()
             }))
             .on_action(cx.listener(|s, _: &CloseMenu, _, cx| {
-                s.menu = None;
-                s.menu_index = None;
+                s.close_lib_menu();
                 if !s.library.query.is_empty() {
                     s.library.query.clear();
                     s.library.filter(&s.config, s.starred)
@@ -775,6 +843,8 @@ impl Photos {
                     s.menu = Some(Menu::More);
                     s.menu_pos = Some(e.position);
                     s.menu_index = Some(0);
+                    s.submenu_open = None;
+                    s.submenu_index = None;
                     cx.stop_propagation();
                     cx.notify()
                 }),
@@ -793,7 +863,8 @@ impl Photos {
                     .child(body),
             )
             .when_some(self.menu, |d, menu| {
-                d.child(self.popup(menu, t, width, height, cx))
+                let is_full = self.overlay.full || window.is_fullscreen();
+                d.child(self.popup(menu, t, width, height, is_full, cx))
             })
             .into_any_element()
     }
@@ -1010,52 +1081,32 @@ impl Photos {
     fn library_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         if self.menu == Some(Menu::More) {
             let width = f32::from(w.viewport_size().width);
-            let items = self.library_menu_items(width);
-            let len = items.len();
-            if len > 0 {
-                match e.keystroke.key.as_str() {
-                    "down" => {
-                        let next = self.menu_index.map_or(0, |i| (i + 1) % len);
-                        self.menu_index = Some(next);
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
-                    "up" => {
-                        let prev = self.menu_index.map_or(len - 1, |i| (i + len - 1) % len);
-                        self.menu_index = Some(prev);
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
-                    "home" => {
-                        self.menu_index = Some(0);
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
-                    "end" => {
-                        self.menu_index = Some(len - 1);
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
-                    "enter" | "space" => {
-                        let idx = self.menu_index.unwrap_or(0).min(len - 1);
-                        let act = items[idx].1;
-                        self.run_library_menu_action(act, w, cx);
-                        cx.stop_propagation();
-                        return;
-                    }
-                    "escape" => {
-                        self.menu = None;
-                        self.menu_index = None;
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
-                    _ => {}
+            let is_full = self.overlay.full || w.is_fullscreen();
+            let rows = self.library_menu_rows(width, is_full);
+            match handle_menu_key(
+                e.keystroke.key.as_str(),
+                &rows,
+                &mut self.menu_index,
+                &mut self.submenu_open,
+                &mut self.submenu_index,
+            ) {
+                MenuKeyOutcome::Updated => {
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
                 }
+                MenuKeyOutcome::Close => {
+                    self.close_lib_menu();
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
+                MenuKeyOutcome::Trigger(act) => {
+                    self.run_library_menu_action(act, w, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                MenuKeyOutcome::Ignored => {}
             }
         }
         if !e.is_held && !self.library.searching {

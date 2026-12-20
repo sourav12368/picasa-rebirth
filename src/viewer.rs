@@ -1,6 +1,6 @@
 use crate::{
     app::Photos,
-    config::ColorAdjustments,
+    config::{format_interval, ColorAdjustments, SlideshowMode},
     image_ops::{self, LoadedImageData, RingIndex},
 };
 use gpui::{point, Context, Point, RenderImage, Window};
@@ -65,12 +65,21 @@ pub struct Viewer {
     pub last_action: Option<Instant>,
     pub hud: Option<Instant>,
     pub slideshow: bool,
+    pub slideshow_hud: Option<(String, Instant)>,
+    pub slideshow_popover: bool,
+    pub slideshow_manual_editing: bool,
+    pub slideshow_manual_input: String,
+    pub slideshow_manual_error: Option<String>,
+    pub slideshow_manual_select_all: bool,
+    pub slideshow_entered_fullscreen: bool,
     pub playing: bool,
     pub since: Option<Instant>,
     pub frame_time: Option<Instant>,
     pub menu: bool,
     pub menu_pos: Option<Pos>,
     pub menu_index: Option<usize>,
+    pub submenu_open: Option<usize>,
+    pub submenu_index: Option<usize>,
     pub strip_offset: f32,
     pub strip_goal: f32,
     pub hover: bool,
@@ -82,6 +91,43 @@ impl Viewer {
         for old in self.retired.drain(..) {
             let _ = w.drop_image(old.texture);
         }
+    }
+    pub fn show_slideshow_hud(&mut self, msg: impl Into<String>, now: Instant) {
+        self.slideshow_hud = Some((msg.into(), now));
+    }
+    pub fn toggle_slideshow(
+        &mut self,
+        explicit: Option<bool>,
+        mode: SlideshowMode,
+        interval_sec: f32,
+        now: Instant,
+    ) -> bool {
+        let next = explicit.unwrap_or(!self.slideshow);
+        self.slideshow = next;
+        if next {
+            self.since = Some(now);
+            let msg = match mode {
+                SlideshowMode::ManualAdvance => "Slideshow · Manual advance".to_string(),
+                SlideshowMode::Timer => format!("Slideshow · {}", format_interval(interval_sec)),
+            };
+            self.show_slideshow_hud(msg, now);
+        } else {
+            self.since = None;
+            self.show_slideshow_hud("Paused", now);
+        }
+        next
+    }
+    pub fn close_menu(&mut self) {
+        self.menu = false;
+        self.menu_index = None;
+        self.submenu_open = None;
+        self.submenu_index = None;
+    }
+    pub fn close_slideshow_popover(&mut self) {
+        self.slideshow_popover = false;
+        self.slideshow_manual_editing = false;
+        self.slideshow_manual_error = None;
+        self.slideshow_manual_select_all = false;
     }
     pub fn current(&self) -> Option<&PathBuf> {
         self.files.get(self.ring.current())
@@ -243,10 +289,12 @@ impl Photos {
         self.clear_edit();
         self.viewer.active = false;
         self.viewer.files.clear();
-        self.viewer.menu = false;
+        self.viewer.close_menu();
         self.viewer.menu_pos = None;
-        self.viewer.menu_index = None;
+        self.viewer.close_slideshow_popover();
         self.viewer.slideshow = false;
+        self.viewer.slideshow_hud = None;
+        self.viewer.slideshow_entered_fullscreen = false;
         self.viewer.playing = false;
         self.input = None;
         if self.library.folders.is_empty()
@@ -293,18 +341,31 @@ impl Photos {
     pub fn start_viewer(&mut self, files: Vec<PathBuf>, i: usize, cx: &mut Context<Self>) {
         self.menu = None;
         self.menu_index = None;
+        self.submenu_open = None;
+        self.submenu_index = None;
         let v = &mut self.viewer;
         v.invalidate();
         v.files = files;
         v.active = true;
-        v.menu = false;
+        v.close_menu();
         v.menu_pos = None;
-        v.menu_index = None;
+        v.close_slideshow_popover();
         v.hover = false;
         v.ring.infinite_loop = self.config.loop_images;
         v.ring.init(v.files.len(), i);
         v.ring.set_random(self.config.random_order);
-        v.slideshow = self.config.slideshow_start && !self.screenshot;
+        let auto_start = self.config.slideshow_start && !self.screenshot;
+        if auto_start {
+            v.toggle_slideshow(
+                Some(true),
+                self.config.slideshow_mode,
+                self.config.slide_time_sec,
+                Instant::now(),
+            );
+        } else {
+            v.slideshow = false;
+            v.slideshow_hud = None;
+        }
         v.last_action = Some(Instant::now());
         v.strip_offset = i as f32;
         self.load_current(0, cx)
@@ -336,7 +397,7 @@ impl Photos {
         v.dirty = false;
         self.tools.meta = Default::default();
         v.playing = false;
-        v.menu = false;
+        v.close_menu();
         v.drag = None;
         v.zoom_box = None;
         v.strip_goal = v.ring.current() as f32;
@@ -482,5 +543,38 @@ mod tests {
             assert_eq!(files_case.len(), 3);
             assert_eq!(idx_case, 1);
         }
+    }
+
+    #[test]
+    fn slideshow_space_toggle_state_machine() {
+        let mut v = Viewer::default();
+        let t0 = Instant::now();
+        assert!(!v.slideshow);
+
+        // Start in timer mode: sets slideshow, timer start, and HUD text.
+        assert!(v.toggle_slideshow(None, SlideshowMode::Timer, 5.0, t0));
+        assert!(v.slideshow);
+        assert!(v.since.is_some());
+        assert_eq!(v.slideshow_hud.as_ref().unwrap().0, "Slideshow · 5 s");
+
+        // Space again pauses and stays on current state with "Paused" HUD.
+        let t1 = t0 + std::time::Duration::from_secs(2);
+        assert!(!v.toggle_slideshow(None, SlideshowMode::Timer, 5.0, t1));
+        assert!(!v.slideshow);
+        assert!(v.since.is_none());
+        assert_eq!(v.slideshow_hud.as_ref().unwrap().0, "Paused");
+
+        // Start in manual advance mode: HUD reflects manual advance.
+        assert!(v.toggle_slideshow(Some(true), SlideshowMode::ManualAdvance, 5.0, t1));
+        assert!(v.slideshow);
+        assert_eq!(
+            v.slideshow_hud.as_ref().unwrap().0,
+            "Slideshow · Manual advance"
+        );
+
+        // Explicit stop pauses.
+        assert!(!v.toggle_slideshow(Some(false), SlideshowMode::ManualAdvance, 5.0, t1));
+        assert!(!v.slideshow);
+        assert_eq!(v.slideshow_hud.as_ref().unwrap().0, "Paused");
     }
 }

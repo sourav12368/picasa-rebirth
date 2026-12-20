@@ -55,6 +55,64 @@ impl BorderStyle {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SlideshowMode {
+    #[default]
+    Timer,
+    ManualAdvance,
+}
+
+pub const SLIDESHOW_PRESETS: [f32; 7] = [2.0, 3.0, 5.0, 10.0, 15.0, 30.0, 60.0];
+pub const SLIDESHOW_MIN_SEC: f32 = 0.5;
+pub const SLIDESHOW_MAX_SEC: f32 = 3600.0;
+
+pub fn format_interval(sec: f32) -> String {
+    let v = sec.clamp(SLIDESHOW_MIN_SEC, SLIDESHOW_MAX_SEC);
+    if (v - v.round()).abs() < 0.005 {
+        format!("{:.0} s", v.round())
+    } else if (v * 10.0 - (v * 10.0).round()).abs() < 0.005 {
+        format!("{v:.1} s")
+    } else {
+        format!("{v:.2} s")
+    }
+}
+
+pub fn format_interval_short(sec: f32) -> String {
+    let v = sec.clamp(SLIDESHOW_MIN_SEC, SLIDESHOW_MAX_SEC);
+    if (v - v.round()).abs() < 0.005 {
+        format!("{:.0}s", v.round())
+    } else if (v * 10.0 - (v * 10.0).round()).abs() < 0.005 {
+        format!("{v:.1}s")
+    } else {
+        format!("{v:.2}s")
+    }
+}
+
+pub fn parse_interval_sec(input: &str) -> Result<f32, &'static str> {
+    let trimmed = input
+        .trim()
+        .trim_end_matches('s')
+        .trim_end_matches('S')
+        .trim();
+    if trimmed.is_empty() {
+        return Err("Enter seconds (0.5–3600)");
+    }
+    let normalized = trimmed.replace(',', ".");
+    let val: f32 = normalized
+        .parse()
+        .map_err(|_| "Enter a valid number (0.5–3600)")?;
+    if !val.is_finite() {
+        return Err("Enter a valid number (0.5–3600)");
+    }
+    if val < SLIDESHOW_MIN_SEC {
+        return Err("Minimum is 0.5 s");
+    }
+    if val > SLIDESHOW_MAX_SEC {
+        return Err("Maximum is 3600 s");
+    }
+    Ok(val)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemeMode {
     Dark,
@@ -216,6 +274,8 @@ pub struct AppConfig {
     pub show_filesize: bool,
     pub show_info_bar: bool,
     pub slide_time_sec: f32,
+    #[serde(default)]
+    pub slideshow_mode: SlideshowMode,
     pub slideshow_start: bool,
     pub max_step_hz: u32,
     pub eraser_size: [u32; 2],
@@ -290,6 +350,7 @@ impl Default for AppConfig {
             show_filesize: true,
             show_info_bar: false,
             slide_time_sec: 5.0,
+            slideshow_mode: SlideshowMode::Timer,
             slideshow_start: false,
             max_step_hz: 20,
             eraser_size: [30, 30],
@@ -355,6 +416,11 @@ impl AppConfig {
         cfg.border_width = cfg.border_width.clamp(1.0, 6.0);
         cfg.jpeg_quality = cfg.jpeg_quality.clamp(1, 100);
         cfg.scaling_threshold = cfg.scaling_threshold.clamp(1.0, 16.0);
+        if !cfg.slide_time_sec.is_finite() {
+            cfg.slide_time_sec = 5.0;
+        } else {
+            cfg.slide_time_sec = cfg.slide_time_sec.clamp(0.1, SLIDESHOW_MAX_SEC);
+        }
         Ok(cfg)
     }
 
@@ -460,6 +526,7 @@ mod tests {
         assert!(!cfg.refresh_image_if_edited);
         assert_eq!(cfg.jpeg_quality, 77);
         assert!((cfg.slide_time_sec - 3.0).abs() < 1e-4);
+        assert_eq!(cfg.slideshow_mode, SlideshowMode::Timer);
         assert!(!cfg.follow_system_theme);
         assert!(!cfg.reduce_transparency);
         assert!((cfg.interface_size - 1.0).abs() < 1e-4);
@@ -514,6 +581,48 @@ mod tests {
         if !cfg.block_config_save {
             fs::write(&path, cfg.to_editor_text()).unwrap();
         }
-        assert_eq!(fs::read_to_string(&path).unwrap(), sentinel);
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            sentinel
+        );
+    }
+
+    #[test]
+    fn slideshow_interval_parsing_and_formatting() {
+        assert_eq!(parse_interval_sec("2"), Ok(2.0));
+        assert_eq!(parse_interval_sec(" 5.5 s "), Ok(5.5));
+        assert_eq!(parse_interval_sec("0.5"), Ok(0.5));
+        assert_eq!(parse_interval_sec("3600"), Ok(3600.0));
+        assert_eq!(parse_interval_sec("2,5"), Ok(2.5));
+        assert!(parse_interval_sec("").is_err());
+        assert!(parse_interval_sec("abc").is_err());
+        assert!(parse_interval_sec("0.4").is_err());
+        assert!(parse_interval_sec("0").is_err());
+        assert!(parse_interval_sec("-3").is_err());
+        assert!(parse_interval_sec("3601").is_err());
+        assert!(parse_interval_sec("NaN").is_err());
+        assert!(parse_interval_sec("inf").is_err());
+
+        assert_eq!(format_interval(5.0), "5 s");
+        assert_eq!(format_interval(2.5), "2.5 s");
+        assert_eq!(format_interval(1.25), "1.25 s");
+        assert_eq!(format_interval(60.0), "60 s");
+        assert_eq!(format_interval_short(10.0), "10s");
+        assert_eq!(format_interval_short(2.5), "2.5s");
+    }
+
+    #[test]
+    fn slideshow_mode_round_trips_in_config() {
+        let mut cfg = AppConfig::default();
+        cfg.slideshow_mode = SlideshowMode::ManualAdvance;
+        cfg.slide_time_sec = 12.5;
+        let json = cfg.to_editor_text();
+        let reloaded = AppConfig::load_from_str(&json).unwrap();
+        assert_eq!(reloaded.slideshow_mode, SlideshowMode::ManualAdvance);
+        assert!((reloaded.slide_time_sec - 12.5).abs() < 1e-4);
+
+        // Non-finite or out-of-range values clamp safely.
+        let bad = AppConfig::load_from_str(r#"{"slide_time_sec": 99999.0}"#).unwrap();
+        assert_eq!(bad.slide_time_sec, SLIDESHOW_MAX_SEC);
     }
 }

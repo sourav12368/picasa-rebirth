@@ -188,7 +188,10 @@ impl Photos {
         let v = &mut self.viewer;
         v.last_action = Some(Instant::now());
         if !matches!(cmd, More | Escape) {
-            v.menu = false
+            v.close_menu();
+            if !matches!(cmd, Slide(_)) {
+                v.close_slideshow_popover();
+            }
         }
         match cmd {
             Edit | File(_) => unreachable!(),
@@ -201,8 +204,25 @@ impl Photos {
                 }
             }
             Slide(b) => {
-                v.slideshow = b.unwrap_or(!v.slideshow);
-                v.since = Some(Instant::now())
+                let mode = self.config.slideshow_mode;
+                let sec = self.config.slide_time_sec;
+                let started = v.toggle_slideshow(b, mode, sec, Instant::now());
+                if started {
+                    v.close_slideshow_popover();
+                    if mode == crate::config::SlideshowMode::ManualAdvance
+                        && !self.screenshot
+                        && !w.is_fullscreen()
+                        && !self.overlay.full
+                    {
+                        self.viewer.slideshow_entered_fullscreen = true;
+                        self.overlay_action(crate::overlay::Op::Full, w, cx);
+                    }
+                } else if self.viewer.slideshow_entered_fullscreen {
+                    self.viewer.slideshow_entered_fullscreen = false;
+                    if w.is_fullscreen() || self.overlay.full {
+                        self.overlay_action(crate::overlay::Op::Full, w, cx);
+                    }
+                }
             }
             Animate => {
                 v.playing = !v.playing;
@@ -244,12 +264,15 @@ impl Photos {
                 }
             }
             More => {
-                v.menu = !v.menu;
                 if v.menu {
-                    v.menu_index = Some(0);
-                    self.overlay.popover = false
+                    v.close_menu();
                 } else {
-                    v.menu_index = None;
+                    v.menu = true;
+                    v.menu_index = Some(0);
+                    v.submenu_open = None;
+                    v.submenu_index = None;
+                    v.close_slideshow_popover();
+                    self.overlay.popover = false;
                 }
             }
             Settings(tab) => self.open_settings(tab, cx),
@@ -277,17 +300,32 @@ impl Photos {
                     if self.can_leave() {
                         w.remove_window()
                     }
+                } else if v.submenu_open.is_some() {
+                    v.submenu_open = None;
+                    v.submenu_index = None;
                 } else if v.menu {
-                    v.menu = false
+                    v.close_menu();
+                } else if v.slideshow_popover {
+                    v.close_slideshow_popover();
                 } else if self.overlay.popover {
                     self.overlay.popover = false
                 } else if self.config.show_info_bar {
                     self.config.show_info_bar = false
                 } else {
-                    v.slideshow = false;
-                    if w.is_fullscreen() || self.overlay.full {
+                    let was_slideshow = v.slideshow;
+                    if was_slideshow {
+                        v.toggle_slideshow(
+                            Some(false),
+                            self.config.slideshow_mode,
+                            self.config.slide_time_sec,
+                            Instant::now(),
+                        );
+                    }
+                    let exit_fs = w.is_fullscreen() || self.overlay.full;
+                    self.viewer.slideshow_entered_fullscreen = false;
+                    if exit_fs {
                         self.overlay_action(crate::overlay::Op::Full, w, cx)
-                    } else {
+                    } else if !was_slideshow {
                         w.minimize_window()
                     }
                 }

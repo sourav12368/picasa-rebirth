@@ -56,6 +56,8 @@ pub struct Photos {
     pub menu: Option<Menu>,
     pub menu_pos: Option<gpui::Point<gpui::Pixels>>,
     pub menu_index: Option<usize>,
+    pub submenu_open: Option<usize>,
+    pub submenu_index: Option<usize>,
     pub message: Option<String>,
 }
 
@@ -105,12 +107,21 @@ impl Photos {
             menu: None,
             menu_pos: None,
             menu_index: None,
+            submenu_open: None,
+            submenu_index: None,
             message: None,
         };
         app.apply_screenshot_overlay_env();
         app.apply_screenshot_settings_env();
         app.import(app.input.clone().into_iter().collect(), cx);
         app
+    }
+
+    pub fn close_lib_menu(&mut self) {
+        self.menu = None;
+        self.menu_index = None;
+        self.submenu_open = None;
+        self.submenu_index = None;
     }
 
     pub fn toggle_theme(&mut self, cx: &mut Context<Self>) {

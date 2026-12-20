@@ -5,7 +5,10 @@ use super::{
 };
 use crate::{
     app::Photos,
-    config::{AppConfig, BackgroundMode, BorderStyle, ThemeMode, ToolbarConfig},
+    config::{
+        format_interval, parse_interval_sec, AppConfig, BackgroundMode, BorderStyle, SlideshowMode,
+        ThemeMode, ToolbarConfig, SLIDESHOW_PRESETS,
+    },
     keymap::{KeyCombo, KeyMapEntry, KeyRemap},
     macro_script::MacroStep,
     platform,
@@ -29,7 +32,7 @@ const TABS: [(&str, &str); 5] = [
 
 const SAVE_FORMATS: [&str; 5] = [".png", ".jpg", ".bmp", ".tif", ".gif"];
 const STEP_RATES: [u32; 5] = [20, 10, 5, 2, 1];
-const SLIDE_INTERVALS: [f32; 8] = [0.1, 0.5, 1.0, 3.0, 5.0, 10.0, 20.0, 30.0];
+const SLIDE_LABELS: [&str; 7] = ["2s", "3s", "5s", "10s", "15s", "30s", "60s"];
 const UI_SCALES: [f32; 4] = [0.9, 1.0, 1.15, 1.3];
 
 pub struct SettingsState {
@@ -40,6 +43,10 @@ pub struct SettingsState {
     pub config_editing: bool,
     pub config_select_all: bool,
     pub config_status: String,
+    pub slide_interval_input: String,
+    pub slide_interval_editing: bool,
+    pub slide_interval_select_all: bool,
+    pub slide_interval_error: Option<String>,
     pub keymap_selected: Option<usize>,
     pub record_stage: u8,
     pub record_from: Option<KeyCombo>,
@@ -67,6 +74,10 @@ impl Default for SettingsState {
             config_editing: false,
             config_select_all: false,
             config_status: String::new(),
+            slide_interval_input: "5".into(),
+            slide_interval_editing: false,
+            slide_interval_select_all: false,
+            slide_interval_error: None,
             keymap_selected: None,
             record_stage: 0,
             record_from: None,
@@ -194,6 +205,8 @@ fn builtin_shortcuts() -> Vec<(&'static str, KeyCombo)> {
         ("Macros", kc(true, false, false, "M")),
         ("Config editor", kc(true, false, false, "T")),
         ("Play / pause slideshow", kc(false, false, false, "Space")),
+        ("Previous image", kc(false, false, false, "Left")),
+        ("Next image", kc(false, false, false, "Right")),
         ("Rotate left", kc(true, false, false, "Left")),
         ("Rotate right", kc(true, false, false, "Right")),
         ("Resize", kc(true, false, false, "R")),
@@ -330,9 +343,18 @@ impl Photos {
     }
 
     pub fn open_settings(&mut self, tab: usize, cx: &mut Context<Self>) {
-        self.menu = None;
-        self.viewer.menu = false;
+        self.close_lib_menu();
+        self.viewer.close_menu();
+        self.viewer.close_slideshow_popover();
         self.overlay.popover = false;
+        let sec = self.config.slide_time_sec;
+        self.settings.slide_interval_input = if (sec - sec.round()).abs() < 0.005 {
+            format!("{:.0}", sec.round())
+        } else {
+            format!("{sec}")
+        };
+        self.settings.slide_interval_editing = false;
+        self.settings.slide_interval_error = None;
         self.settings.tab = tab.min(TAB_ADVANCED);
         if tab == TAB_ADVANCED && self.settings.config_draft.is_empty() {
             self.settings.config_draft = self.config.to_editor_text();
@@ -473,6 +495,59 @@ impl Photos {
                 return true;
             }
         }
+        if self.settings.slide_interval_editing {
+            if k.key == "Escape" {
+                self.settings.slide_interval_editing = false;
+                self.settings.slide_interval_select_all = false;
+                self.settings.slide_interval_error = None;
+                return true;
+            }
+            if k.key == "Enter" {
+                match parse_interval_sec(&self.settings.slide_interval_input) {
+                    Ok(sec) => {
+                        self.config.slideshow_mode = SlideshowMode::Timer;
+                        self.config.slide_time_sec = sec;
+                        self.config.save();
+                        self.settings.slide_interval_editing = false;
+                        self.settings.slide_interval_select_all = false;
+                        self.settings.slide_interval_error = None;
+                    }
+                    Err(msg) => {
+                        self.settings.slide_interval_error = Some(msg.to_string());
+                    }
+                }
+                return true;
+            }
+            if k.ctrl && k.key == "A" {
+                self.settings.slide_interval_select_all = true;
+                return true;
+            }
+            if k.key == "Backspace" || k.key == "Delete" {
+                if self.settings.slide_interval_select_all {
+                    self.settings.slide_interval_input.clear();
+                } else {
+                    self.settings.slide_interval_input.pop();
+                }
+                self.settings.slide_interval_select_all = false;
+                self.settings.slide_interval_error = None;
+                return true;
+            }
+            if !k.ctrl && !k.alt {
+                if let Some(ch) = &e.keystroke.key_char {
+                    if ch.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ',') {
+                        if self.settings.slide_interval_select_all {
+                            self.settings.slide_interval_input.clear();
+                            self.settings.slide_interval_select_all = false;
+                        }
+                        if self.settings.slide_interval_input.len() < 12 {
+                            self.settings.slide_interval_input.push_str(ch);
+                        }
+                        self.settings.slide_interval_error = None;
+                    }
+                    return true;
+                }
+            }
+        }
         if self.settings.config_editing {
             if k.key == "Escape" {
                 self.settings.config_editing = false;
@@ -607,8 +682,12 @@ impl Photos {
             File(a) => self.file_action(a, cx),
             Reload => self.load_current(0, cx),
             Slide(b) => {
-                self.viewer.slideshow = b.unwrap_or(!self.viewer.slideshow);
-                self.viewer.since = Some(Instant::now());
+                self.viewer.toggle_slideshow(
+                    b,
+                    self.config.slideshow_mode,
+                    self.config.slide_time_sec,
+                    Instant::now(),
+                );
             }
             Star => {
                 if let Some(p) = self.viewer.current().cloned() {
@@ -926,10 +1005,27 @@ impl Photos {
             .iter()
             .position(|&f| f == c.default_save_format.as_str())
             .unwrap_or(0);
-        let slide_idx = SLIDE_INTERVALS
+        let slide_idx = SLIDESHOW_PRESETS
             .iter()
-            .position(|&v| (v - c.slide_time_sec).abs() < 0.05)
-            .unwrap_or(4);
+            .position(|&v| (v - c.slide_time_sec).abs() < 0.005)
+            .unwrap_or(usize::MAX);
+        let mode_idx = match c.slideshow_mode {
+            SlideshowMode::Timer => 0,
+            SlideshowMode::ManualAdvance => 1,
+        };
+        let editing_int = self.settings.slide_interval_editing;
+        let int_input = if editing_int {
+            format!("{}▏", self.settings.slide_interval_input)
+        } else if self.settings.slide_interval_input.is_empty() {
+            format!("{:.1}", c.slide_time_sec)
+        } else {
+            self.settings.slide_interval_input.clone()
+        };
+        let int_err = self.settings.slide_interval_error.clone();
+        let int_desc = match c.slideshow_mode {
+            SlideshowMode::ManualAdvance => "Manual advance (no timer)".to_string(),
+            SlideshowMode::Timer => format!("Current: {} (0.5–3600 s)", format_interval(c.slide_time_sec)),
+        };
         col()
             .gap(px(16.))
             .child(page_title("General"))
@@ -961,7 +1057,84 @@ impl Photos {
                 vec![
                     self.toggle_row("g-ss-start", "Start slideshow on open", None, c.slideshow_start, t, cx, |s| s.config.slideshow_start = !s.config.slideshow_start),
                     self.toggle_row("g-ss-zoom", "Ken-Burns zoom effect", None, c.zoom_effect, t, cx, |s| s.config.zoom_effect = !s.config.zoom_effect),
-                    self.choice_row("g-int", "Interval (s)", None, &["0.1", "0.5", "1", "3", "5", "10", "20", "30"], slide_idx, t, dark, cx, move |s, i| { s.config.slide_time_sec = SLIDE_INTERVALS[i]; }),
+                    self.choice_row("g-ss-mode", "Advance mode", Some("Manual advance runs full-screen on arrows or click"), &["Timer", "Manual advance"], mode_idx, t, dark, cx, move |s, i| {
+                        s.config.slideshow_mode = if i == 1 { SlideshowMode::ManualAdvance } else { SlideshowMode::Timer };
+                        s.settings.slide_interval_error = None;
+                    }),
+                    self.choice_row("g-int", "Interval presets", None, &SLIDE_LABELS, slide_idx, t, dark, cx, move |s, i| {
+                        let sec = SLIDESHOW_PRESETS[i];
+                        s.config.slideshow_mode = SlideshowMode::Timer;
+                        s.config.slide_time_sec = sec;
+                        s.settings.slide_interval_input = format!("{:.0}", sec);
+                        s.settings.slide_interval_editing = false;
+                        s.settings.slide_interval_error = None;
+                    }),
+                    div()
+                        .w_full()
+                        .min_h(px(44.))
+                        .px(px(12.))
+                        .py(px(6.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(
+                            row()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_col()
+                                        .child(div().text_size(px(13.)).text_color(t.label).child("Manual interval (s)"))
+                                        .child(div().text_size(px(11.)).text_color(t.secondary).child(int_desc)),
+                                )
+                                .child(
+                                    row()
+                                        .gap(px(6.))
+                                        .child(
+                                            div()
+                                                .id("g-int-custom")
+                                                .w(px(74.))
+                                                .h(px(26.))
+                                                .px(px(8.))
+                                                .rounded(px(5.))
+                                                .bg(t.control_fill)
+                                                .border_1()
+                                                .border_color(if editing_int { Theme::accent() } else { t.separator })
+                                                .cursor_text()
+                                                .flex()
+                                                .items_center()
+                                                .text_size(px(12.))
+                                                .text_color(t.label)
+                                                .on_click(Self::click(cx, |s| {
+                                                    s.settings.slide_interval_editing = true;
+                                                    s.settings.slide_interval_select_all = true;
+                                                    s.settings.slide_interval_error = None;
+                                                }))
+                                                .child(int_input),
+                                        )
+                                        .child(button("g-int-set", "Set", BtnKind::Primary, t, Self::act(cx, |s| {
+                                            match parse_interval_sec(&s.settings.slide_interval_input) {
+                                                Ok(sec) => {
+                                                    s.config.slideshow_mode = SlideshowMode::Timer;
+                                                    s.config.slide_time_sec = sec;
+                                                    s.config.save();
+                                                    s.settings.slide_interval_editing = false;
+                                                    s.settings.slide_interval_select_all = false;
+                                                    s.settings.slide_interval_error = None;
+                                                }
+                                                Err(msg) => {
+                                                    s.settings.slide_interval_error = Some(msg.to_string());
+                                                }
+                                            }
+                                        }))),
+                                ),
+                        )
+                        .when_some(int_err, |d, msg| {
+                            d.child(div().text_size(px(11.)).text_color(t.destructive).child(msg))
+                        })
+                        .into_any_element(),
                 ],
                 t,
             ))
