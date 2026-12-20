@@ -41,14 +41,14 @@ if command -v dpkg-deb >/dev/null 2>&1; then
   cp "$DIST_DIR/share/applications/picasa-rebirth.desktop" "$DEB_ROOT/usr/share/applications/picasa-rebirth.desktop"
   cat > "$DEB_ROOT/DEBIAN/control" <<CTL
 Package: picasa-rebirth
-Version: 1.21.0
+Version: 2.0.0
 Section: graphics
 Priority: optional
 Architecture: $ARCH
 Maintainer: Picasa Rebirth
 Description: Fast Rust/GPUI photo viewer with animated filmstrip and transparent overlay
 CTL
-  dpkg-deb --build "$DEB_ROOT" "$ROOT_DIR/dist/picasa-rebirth_1.21.0_${ARCH}.deb"
+  dpkg-deb --build "$DEB_ROOT" "$ROOT_DIR/dist/picasa-rebirth_2.0.0_${ARCH}.deb"
   rm -rf "$DEB_ROOT"
 fi
 echo "Linux packages ready in $ROOT_DIR/dist/"
