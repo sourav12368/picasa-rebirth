@@ -1,10 +1,14 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
-mod image_ops;
-mod library;
+mod commands;
 mod config;
+mod effects;
+mod image_ops;
+mod keymap;
+mod library;
 mod ui;
+mod viewer;
 
 use gpui::{
     point, prelude::*, px, size, App, Bounds, TitlebarOptions, Window, WindowBounds,
@@ -139,7 +143,7 @@ fn main() -> anyhow::Result<()> {
                         }
                         capture(window, path, 115);
                     }
-                    cx.new(|cx| app::Photos::new(config, options.input, window, cx))
+                    cx.new(|cx| app::Photos::new(config, options.input, capture_mode, window, cx))
                 },
             );
             cx.spawn(async move |_| {

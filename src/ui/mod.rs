@@ -1,4 +1,5 @@
 mod library;
+mod viewer;
 mod theme;
 
 use gpui::{AssetSource, SharedString};
@@ -35,7 +36,7 @@ icons!(
     "check-circle",
     "squares-four",
     "rows",
-    "arrows-down-up"
+    "arrows-down-up","caret-left","play","pause","arrow-counter-clockwise","arrow-clockwise","magnifying-glass-minus","magnifying-glass-plus","info","sliders-horizontal"
 );
 
 impl AssetSource for Assets {

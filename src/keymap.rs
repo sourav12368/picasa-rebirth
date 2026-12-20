@@ -1,4 +1,3 @@
-use egui::{Key, Modifiers};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -13,12 +12,13 @@ pub struct KeyCombo {
 }
 
 impl KeyCombo {
-    pub fn from_egui(key: Key, mods: Modifiers) -> Self {
+    pub fn from_gpui(k: &gpui::Keystroke) -> Self {
+        let mods = k.modifiers;
         Self {
-            ctrl: mods.ctrl || mods.mac_cmd || mods.command,
+            ctrl: mods.control || mods.platform,
             alt: mods.alt,
             shift: mods.shift,
-            key: key_to_name(key),
+            key: key_to_name(&k.key),
         }
     }
 
@@ -41,26 +41,23 @@ impl KeyCombo {
     }
 }
 
-pub fn key_to_name(key: Key) -> String {
+pub fn key_to_name(key: &str) -> String {
     match key {
-        Key::ArrowLeft => "Left".to_string(),
-        Key::ArrowRight => "Right".to_string(),
-        Key::ArrowUp => "Up".to_string(),
-        Key::ArrowDown => "Down".to_string(),
-        Key::Enter => "Enter".to_string(),
-        Key::Escape => "Escape".to_string(),
-        Key::Space => "Space".to_string(),
-        Key::Delete => "Delete".to_string(),
-        Key::Insert => "Insert".to_string(),
-        Key::PageUp => "PageUp".to_string(),
-        Key::PageDown => "PageDown".to_string(),
-        Key::Plus => "OemPlus".to_string(),
-        Key::Equals => "OemPlus".to_string(),
-        Key::Minus => "OemMinus".to_string(),
-        _ => format!("{key:?}"),
+        "\\" => "Backslash".into(),
+        "pageup" | "page_up" => "PageUp".into(),
+        "pagedown" | "page_down" => "PageDown".into(),
+        "+" | "=" => "OemPlus".into(),
+        "-" => "OemMinus".into(),
+        k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() => format!("Num{k}"),
+        k => {
+            let mut s = k.to_owned();
+            if let Some(first) = s.get_mut(..1) {
+                first.make_ascii_uppercase()
+            }
+            s
+        }
     }
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeyMapEntry {
     pub from: KeyCombo,

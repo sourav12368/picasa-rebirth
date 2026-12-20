@@ -265,7 +265,7 @@ impl Default for AppConfig {
             wheel_step: false,
             exit_by_escape: false,
             show_toolbar: false,
-            show_thumbnails: false,
+            show_thumbnails: true,
             auto_hide_thumbnails: false,
             thumbnail_animations: true,
             auto_hide_prev_next: true,

@@ -32,6 +32,9 @@ pub enum Menu {
 }
 
 pub struct Photos {
+    pub viewer: crate::viewer::Viewer,
+    pub keymap: crate::keymap::KeyRemap,
+    pub screenshot: bool,
     pub config: AppConfig,
     pub focus: FocusHandle,
     pub input: Option<PathBuf>,
@@ -46,6 +49,7 @@ impl Photos {
     pub fn new(
         config: AppConfig,
         input: Option<PathBuf>,
+        screenshot: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -53,6 +57,13 @@ impl Photos {
         window.focus(&focus, cx);
         let mut app = Self {
             library: Default::default(),
+            viewer: Default::default(),
+            screenshot,
+            keymap: config
+                .active_keymap_path
+                .as_deref()
+                .and_then(|p| crate::keymap::KeyRemap::load_file(p.as_ref()))
+                .unwrap_or_default(),
             config,
             focus,
             input,

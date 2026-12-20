@@ -19,7 +19,7 @@ Line numbers are for the files as read at the start of the rebuild. Note `app.rs
   - [x] Screenshot mode: window created inactive (`with_active(false)`), Windows level `AlwaysOnBottom` `main.rs:79-85`
   - [ ] macOS screenshot: event loop `with_activate_ignoring_other_apps(false)` `main.rs:95-100`
 - [x] CLI `--reset-config`: write default config and use it `main.rs:29-30`, `main.rs:36-39` `[AGNOSTIC]`
-- [ ] CLI positional `<path>` (first non-dash arg): open image or folder at startup `main.rs:31-33`, `app.rs:397-399` `[AGNOSTIC]`
+- [x] CLI positional `<path>` (first non-dash arg): open image or folder at startup `main.rs:31-33`, `app.rs:397-399` `[AGNOSTIC]`
 - [x] Windows release build is GUI subsystem (no console) `main.rs:2`
 - [x] Initial window size: saved size (min 300x300) when `remember_size`, else 1280x720 `main.rs:44-51` `[AGNOSTIC]`
 - [ ] Min inner size 120x120 (relaxed for narrow overlays) `main.rs:62`
@@ -96,28 +96,28 @@ I/O and prompts
 Key names are produced by `key_to_name` (`keymap.rs:44-62`): arrows -> Left/Right/Up/Down, Plus and Equals -> `OemPlus`, Minus -> `OemMinus`, others `format!("{key:?}")` (so digits are `Num0`..`Num9`, letters `A`..`Z`, `F1`..`F12`, `Backslash`). Ctrl = ctrl OR mac_cmd OR command (`keymap.rs:16-23`). Only non-repeat key-down events are dispatched `ui.rs:538-549`. Keys are blocked while `has_modal_open()` (rename, config editor, keymap recording, delete prompt) `ui.rs:509-514`, `ui.rs:169-171`. Every dispatched combo is also appended to the macro when recording `app.rs:1654-1656`.
 
 Navigation
-- [ ] Left / R: previous image (no mods) `app.rs:1674-1676`, `app.rs:1719`
-- [ ] Right / F: next image (no mods) `app.rs:1685-1687`, `app.rs:1720`
-- [ ] PageUp / PageDown: previous / next frame of multi-frame image (wraps) `app.rs:1721-1742`
-- [ ] Space: toggle slideshow `app.rs:1844-1847`; F9 start `app.rs:1894-1897`; F10 stop `app.rs:1898`
+- [x] Left / R: previous image (no mods) `app.rs:1674-1676`, `app.rs:1719`
+- [x] Right / F: next image (no mods) `app.rs:1685-1687`, `app.rs:1720`
+- [x] PageUp / PageDown: previous / next frame of multi-frame image (wraps) `app.rs:1721-1742`
+- [x] Space: toggle slideshow `app.rs:1844-1847`; F9 start `app.rs:1894-1897`; F10 stop `app.rs:1898`
 
 View
 - [ ] W/A/S/D (no mods, held): pan 50 px per frame, cancels fit mode and zoom spring `ui.rs:568-593`
 - [ ] Up / Down (no mods, held): continuous zoom +-0.1 per frame `ui.rs:594-601`
 - [ ] + / = and -: zoom +-0.1 (Alt = /100 fine) `app.rs:1743-1744`
-- [ ] 0 / E (no mods), Ctrl+0: toggle Fit <-> 100% `app.rs:1745-1746`
-- [ ] Ctrl+Up: fit with stretch on; Ctrl+Down: fit with stretch off `app.rs:1698-1717`
+- [x] 0 / E (no mods), Ctrl+0: toggle Fit <-> 100% `app.rs:1745-1746`
+- [x] Ctrl+Up: fit with stretch on; Ctrl+Down: fit with stretch off `app.rs:1698-1717`
 - [ ] F3: toggle `fit_window` (drag moves window) `app.rs:1867-1870`
-- [ ] F5: reload current image (discards edits) `app.rs:1876`
+- [x] F5: reload current image (discards edits) `app.rs:1876`
 - [ ] F11: toggle fullscreen `app.rs:1899`
 - [ ] F12: cycle border style `app.rs:1900`
 - [ ] Ctrl+1 toolbar, Ctrl+2 thumbnails, Ctrl+3 auto-hide thumbnails `app.rs:1747-1758`
 - [ ] Ctrl+D: toggle info overlay `app.rs:1774-1777`
 
 Editing
-- [ ] Ctrl+Left / Ctrl+Right: rotate 90 CCW / CW `app.rs:1668-1669`, `app.rs:1679-1680`
-- [ ] Shift+Left / Shift+Right: mirror horizontal (both do the same; Right also mirrors H) `app.rs:1670-1671`, `app.rs:1681-1682`
-- [ ] Shift+Up / Shift+Down: mirror vertical `app.rs:1690-1691`, `app.rs:1705-1706`
+- [x] Ctrl+Left / Ctrl+Right: rotate 90 CCW / CW `app.rs:1668-1669`, `app.rs:1679-1680`
+- [x] Shift+Left / Shift+Right: mirror horizontal (both do the same; Right also mirrors H) `app.rs:1670-1671`, `app.rs:1681-1682`
+- [x] Shift+Up / Shift+Down: mirror vertical `app.rs:1690-1691`, `app.rs:1705-1706`
 - [ ] Alt+Left / Alt+Right: free-rotate -0.5 / +0.5 deg per press; releasing Alt resets the free-rotate base `app.rs:1672-1673`, `app.rs:1683-1684`, `ui.rs:552-566`
 - [ ] Ctrl+A: select visible image area as crop `app.rs:1759`
 - [ ] Enter: apply crop `app.rs:1835`
@@ -154,10 +154,10 @@ Window/overlay
 - [ ] Wheel: zoom around cursor. Line unit = delta*0.1; Page unit = delta*0.15; Point unit = delta/240*0.1; clamp +-0.08 per frame; Alt = fine (/100) `ui.rs:817-863`
 - [ ] Wheel with `wheel_step` and no Ctrl: step prev/next when |delta|>1 `ui.rs:853-858`
 - [ ] Ctrl+Shift+wheel: eraser size +-4; Ctrl+Alt+wheel: colour-key sample size +-1 `ui.rs:839-852`
-- [ ] Trackpad pinch (`zoom_delta`) -> `zoom_pinch` factor clamp 0.90..1.12 `ui.rs:810-814`, `app.rs:701-735`
-- [ ] Double-click left: toggle Fit <-> 100% `ui.rs:866-868`
-- [ ] Middle click: toggle Fit <-> 100% `ui.rs:929-931`
-- [ ] Middle drag (>20 px both axes): zoom to the dragged box (zoom spring omega 10.5), else treated as click `ui.rs:905-928`; box drawn `#BF00FFA2` 1.5 px `ui.rs:993-1002`
+- [x] Trackpad pinch (`zoom_delta`) -> `zoom_pinch` factor clamp 0.90..1.12 `ui.rs:810-814`, `app.rs:701-735`
+- [x] Double-click left: toggle Fit <-> 100% `ui.rs:866-868`
+- [x] Middle click: toggle Fit <-> 100% `ui.rs:929-931`
+- [x] Middle drag (>20 px both axes): zoom to the dragged box (zoom spring omega 10.5), else treated as click `ui.rs:905-928`; box drawn `#BF00FFA2` 1.5 px `ui.rs:993-1002`
 - [ ] Left drag: pan (cancels fit mode), or `StartDrag` window move when `fit_window ^ Shift` `ui.rs:891-899`
 - [ ] Ctrl+Shift + left click/drag: eraser brush `ui.rs:887-890`
 - [ ] Ctrl+Alt + left click/drag: colour-key background remover `ui.rs:883-886`
@@ -271,33 +271,33 @@ Logo `ui.rs:2958-3013` `[EGUI]`
 
 ## 7. Animations and timing constants
 
-- [ ] Zoom spring: critically damped in log-scale, `omega` clamp 4..40; default 16.0 for wheel/pinch/keys, 9.5 for Fit<->100% toggle, 10.5 for zoom-box; dt clamped 0.0005..0.05 s; stop when |diff|<2e-4, |vel|<2e-3, pan error<0.2 px; pan interpolated by scale progress `app.rs:679-699`, `app.rs:737-785`, `app.rs:2001-2016` `[AGNOSTIC]` (`step_zoom_spring` is pure)
-- [ ] Zoom limits: scale 0.01..100; max displayed dimension 15000 px (blocks zoom-in beyond); min 1e-5 `app.rs:719-722`, `app.rs:860-863`
-- [ ] Wheel factor: `1.15^(d/0.1)` when smooth animations on, else linear `1+d` / `1/(1-d)` `app.rs:850-859`
-- [ ] Zoom anchored at cursor `app.rs:867-876`
-- [ ] Fit zoom: `min(vw/iw, vh/ih)` with 4 px padding, min viewport 32; capped at 1.0 unless `stretch` `app.rs:656-668`
-- [ ] Slide transition: 0.32 s; direction +1/-1; outgoing image moves `dir * slide_dist * ease`, shrinks 4%, fades `1 - smoothstep`; incoming starts offset `slide_dist*(1-ease)` at 96% scale -> 100%, fades `smoothstep`; `slide_dist = clamp(0.18*viewport_w, 80, 260)` `app.rs:589-616`, `ui.rs:632-656`
-- [ ] Easing: `picasa_ease_exp(t) = (1-e^(-8t))/(1-e^-8)`; `picasa_smoothstep(t) = t^2(3-2t)` `effects.rs:243-260` `[AGNOSTIC]`
+- [x] Zoom spring: critically damped in log-scale, `omega` clamp 4..40; default 16.0 for wheel/pinch/keys, 9.5 for Fit<->100% toggle, 10.5 for zoom-box; dt clamped 0.0005..0.05 s; stop when |diff|<2e-4, |vel|<2e-3, pan error<0.2 px; pan interpolated by scale progress `app.rs:679-699`, `app.rs:737-785`, `app.rs:2001-2016` `[AGNOSTIC]` (`step_zoom_spring` is pure)
+- [x] Zoom limits: scale 0.01..100; max displayed dimension 15000 px (blocks zoom-in beyond); min 1e-5 `app.rs:719-722`, `app.rs:860-863`
+- [x] Wheel factor: `1.15^(d/0.1)` when smooth animations on, else linear `1+d` / `1/(1-d)` `app.rs:850-859`
+- [x] Zoom anchored at cursor `app.rs:867-876`
+- [x] Fit zoom: `min(vw/iw, vh/ih)` with 4 px padding, min viewport 32; capped at 1.0 unless `stretch` `app.rs:656-668`
+- [x] Slide transition: 0.32 s; direction +1/-1; outgoing image moves `dir * slide_dist * ease`, shrinks 4%, fades `1 - smoothstep`; incoming starts offset `slide_dist*(1-ease)` at 96% scale -> 100%, fades `smoothstep`; `slide_dist = clamp(0.18*viewport_w, 80, 260)` `app.rs:589-616`, `ui.rs:632-656`
+- [x] Easing: `picasa_ease_exp(t) = (1-e^(-8t))/(1-e^-8)`; `picasa_smoothstep(t) = t^2(3-2t)` `effects.rs:243-260` `[AGNOSTIC]`
 - [ ] Filmstrip active scale 0.24 s ease; reveal 0.22 s; animating while within 0.28 s of navigation or 0.26 s of a reveal `ui.rs:1505`, `ui.rs:1565`, `app.rs:803-814`
-- [ ] Zoom HUD visible 900 ms `app.rs:680`
+- [x] Zoom HUD visible 900 ms `app.rs:680`
 - [ ] Toast 3 s, repaint every 200 ms `ui.rs:255`, `ui.rs:280`
 - [ ] Animated GIF/WebP playback: per-frame delay min 20 ms; repaint 20 ms `ui.rs:399-412`; frame delays from decoder, den==0 -> 100 ms, floor 20 ms `image_ops.rs:287`
 - [ ] Slideshow tick uses `slide_time_sec` (floor 0.05 s); stops at end when not looping; repaint 50 ms `ui.rs:414-430`
 - [ ] Texture filter flips to NEAREST at zoom >= `scaling_threshold` when spring idle `app.rs:899-901`
-- [ ] All animations skipped in screenshot mode or when `smooth_animations` off `app.rs:591-594`, `app.rs:681-687`
+- [x] All animations skipped in screenshot mode or when `smooth_animations` off `app.rs:591-594`, `app.rs:681-687`
 
 ## 8. Image pipeline, formats, editing (`image_ops.rs`, `effects.rs`, `app.rs`)
 
 Formats
 - [x] Readable extensions (`STANDARD_EXTS`): jpg jpeg jpe jif jfif jfi png bmp gif tif tiff ico webp pnm tga dds hdr qoi `image_ops.rs:13-16` `[AGNOSTIC]`
 - [ ] NOT implemented despite MECHANICS.md / README claims: heic heif avif wmp and RAW (3fr arw kdc dng erf fff mrw nef orf pef raf raw rw2 srw cr2 cr3 nrw) - gap to decide on `MECHANICS.md:114-116`
-- [ ] Animated GIF and animated WebP decode to frames; others single frame `image_ops.rs:271-345`
+- [x] Animated GIF and animated WebP decode to frames; others single frame `image_ops.rs:271-345`
 - [ ] Save formats via dialog filters: PNG, JPEG (quality), BMP, TIFF, GIF; JPEG converts to RGB `image_ops.rs:347-365`, `app.rs:1172-1177`
 - [x] Natural sort (`natural_cmp`, Explorer-like, case-insensitive, leading-zero aware) and plain sort `image_ops.rs:29-96` `[AGNOSTIC]`
 - [ ] Folder scan, optional recursion `image_ops.rs:83-112`
-- [ ] `RingIndex`: current/step/peek, infinite loop, random shuffled order with current first `image_ops.rs:114-244` `[AGNOSTIC]`
+- [x] `RingIndex`: current/step/peek, infinite loop, random shuffled order with current first `image_ops.rs:114-244` `[AGNOSTIC]`
 - [ ] Open path: folder -> list, index 0; file -> siblings in parent folder (non-recursive), selects file (inserts if unsupported) `app.rs:411-433`
-- [ ] Open multiple files (filter supported, natural sort) `app.rs:435-447`
+- [x] Open multiple files (filter supported, natural sort) `app.rs:435-447`
 - [ ] Open dialog multi-select, starts at `last_directory` `app.rs:1132-1145`
 
 Loading and caches

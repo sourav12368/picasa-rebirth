@@ -320,6 +320,15 @@ impl Photos {
     pub fn import(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.menu = None;
         self.input = paths.first().cloned();
+        let files = !paths.is_empty() && paths.iter().all(|p| !p.is_dir());
+        if files {
+            self.open_paths(paths.clone(), cx);
+        } else if self.viewer.active {
+            self.return_library(cx);
+        }
+        if files && (self.library.total > 0 || self.library.scanning) {
+            return;
+        }
         let mut roots = self.config.library_roots.clone();
         for p in paths {
             let p = std::path::absolute(&p).unwrap_or(p);

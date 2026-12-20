@@ -13,7 +13,7 @@ fn row() -> Div {
 fn column() -> Div {
     div().flex().flex_col()
 }
-fn icon(name: &'static str, edge: f32, color: Rgba) -> impl IntoElement {
+pub(super) fn icon(name: &'static str, edge: f32, color: Rgba) -> impl IntoElement {
     svg()
         .path(name)
         .size(px(edge))
@@ -33,7 +33,7 @@ fn button(id: &'static str, t: Theme) -> Stateful<Div> {
         .hover(move |s| s.bg(t.hover))
 }
 
-fn caption(name: &'static str, area: WindowControlArea, t: Theme) -> impl IntoElement {
+pub(super) fn caption(name: &'static str, area: WindowControlArea, t: Theme) -> impl IntoElement {
     row()
         .id(name)
         .justify_center()
@@ -332,6 +332,10 @@ impl Photos {
 
 impl Render for Photos {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.viewer.release(window);
+        if self.viewer.active {
+            return self.viewer_screen(window, cx).into_any_element();
+        }
         let t = Theme::new(self.config.dark_mode);
         let width = f32::from(window.viewport_size().width);
         let height = f32::from(window.viewport_size().height);
@@ -606,6 +610,7 @@ impl Render for Photos {
             .when_some(self.menu, |d, menu| {
                 d.child(self.popup(menu, t, width, height, cx))
             })
+            .into_any_element()
     }
 }
 
@@ -822,6 +827,11 @@ impl Photos {
         let key = k.key.as_str();
         let cmd = k.modifiers.control || k.modifiers.platform;
         let l = &mut self.library;
+        if !l.searching && key == "enter" && l.count > 0 {
+            let i = l.cursor.unwrap_or(0);
+            self.open_index(i, cx);
+            return;
+        }
         if cmd && key == "f" {
             l.searching = true
         } else if l.searching {
@@ -884,7 +894,12 @@ impl Photos {
         cx.stop_propagation();
         cx.notify()
     }
-    fn thumbnail(&mut self, p: &PathBuf, t: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn thumbnail(
+        &mut self,
+        p: &PathBuf,
+        t: Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let mut cell = div()
             .size_full()
             .bg(t.sidebar)
@@ -1098,6 +1113,9 @@ impl Photos {
                         let m = e.modifiers();
                         s.library.select(i, m.shift, m.control || m.platform);
                         s.input = Some(p.clone());
+                        if e.click_count() == 2 {
+                            s.open_index(i, cx)
+                        }
                         cx.notify()
                     }))
                     .child(
